@@ -19,6 +19,7 @@ export function IntroReveal() {
   const cardRef = useRef<HTMLDivElement>(null);
   const halftoneRef = useRef<HalftoneRevealHandle>(null);
   const neonRef = useRef<NeonRevealHandle>(null);
+  const cardTitle2SplitRef = useRef<SplitText | null>(null);
   const { introDone, setIntroDone, shouldRunIntro } = useIntro();
   const [isFinished, setIsFinished] = useState(() => {
     if (typeof window !== "undefined" && window.location.search.includes("test_intro=1")) {
@@ -72,6 +73,8 @@ export function IntroReveal() {
 
     // In test mode, if isFinished was true, reset it to re-mount the preloader
     if (isTestMode && isFinished) {
+      cardTitle2SplitRef.current?.revert();
+      cardTitle2SplitRef.current = null;
       queueMicrotask(() => setIsFinished(false));
       return;
     }
@@ -117,6 +120,24 @@ export function IntroReveal() {
       // 2. Register plugins and create hop ease
       gsap.registerPlugin(CustomEase, SplitText);
       CustomEase.create("hop", ".8, 0, .3, 1");
+
+      // Split .card-title-2 outside gsap.context so gsapCtx.revert() at onComplete
+      // does not unwrap its .word/.char spans and cause a kerning/spacing shift.
+      cardTitle2SplitRef.current?.revert();
+      const cardTitle2El = containerRef.current.querySelector<HTMLElement>(".card-title-2");
+      if (cardTitle2El) {
+        const split2 = new SplitText(cardTitle2El, {
+          type: "words, chars",
+          wordsClass: "word",
+          charsClass: "char",
+        });
+        split2.chars.forEach((char, index) => {
+          const originalText = char.textContent;
+          char.innerHTML = `<span>${originalText}</span>`;
+          if (index === 0) char.classList.add("first-char");
+        });
+        cardTitle2SplitRef.current = split2;
+      }
 
       gsapCtx = gsap.context(() => {
         const root = containerRef.current;
@@ -211,10 +232,10 @@ export function IntroReveal() {
         // Drive the outro M start position from JS (CSS reads --outro-offset)
         root.style.setProperty("--outro-offset", `${outroOffsetPx}px`);
 
-        // Split text matching index.js exactly
+        // Split text matching index.js exactly (.card-title-2 is already split above)
         splitTextElements(".intro-title h1", "words, chars", true);
         splitTextElements(".outro-title h1");
-        splitTextElements(".card h1", "words, chars", true);
+        splitTextElements(".card-title-1", "words, chars", true);
 
         // Base untransformed font size of H in .intro-title h1
         const introTitleH1 = root.querySelector<HTMLElement>(".preloader .intro-title h1");
@@ -345,6 +366,9 @@ export function IntroReveal() {
               document.documentElement.scrollTop = 0;
               document.body.scrollTop = 0;
             }
+            // Apply is-done before setIsFinished triggers gsapCtx.revert() so
+            // .intro-reveal.is-done .card-title-2 .char span holds y: 0% with zero flicker.
+            root.classList.add("is-done");
             // Unmount preloader, unlock scroll, notify app
             setIsFinished(true);
             setIntroDone(true);
@@ -515,6 +539,14 @@ export function IntroReveal() {
       }
     };
   }, [introDone, shouldRunIntro, setIntroDone, isFinished]);
+
+  // Revert persistent .card-title-2 SplitText only when the component unmounts
+  useEffect(() => {
+    return () => {
+      cardTitle2SplitRef.current?.revert();
+      cardTitle2SplitRef.current = null;
+    };
+  }, []);
 
   // Scroll-driven rings, liquid contact and the card's subtle impact wobble (see useHeroScroll.ts)
   useHeroScroll(containerRef, cardRef);
