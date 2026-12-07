@@ -175,6 +175,8 @@ function FlowingMenu({
     timers: [],
     touched: false
   });
+  /** False while the menu is scrolled out of view: the rAF loop stops so it costs nothing. */
+  const inViewRef = useRef(true);
   const [copies, setCopies] = useState<number[]>([]);
   const floatRef = useRef<HTMLDivElement>(null);
   const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -418,12 +420,12 @@ function FlowingMenu({
     });
 
     paint();
-    if (busy) loop.raf = requestAnimationFrame(frame);
+    if (busy && inViewRef.current) loop.raf = requestAnimationFrame(frame);
   };
 
   const kick = () => {
     const loop = engine.current;
-    if (loop.raf || typeof window === 'undefined') return;
+    if (loop.raf || typeof window === 'undefined' || !inViewRef.current) return;
     loop.last = performance.now();
     loop.raf = requestAnimationFrame(frame);
   };
@@ -579,6 +581,23 @@ function FlowingMenu({
   const releaseRef = useRef(release);
   releaseRef.current = release;
   const introPlayedRef = useRef(false);
+  const kickRef = useRef(kick);
+  kickRef.current = kick;
+
+  // Resume the loop when the menu scrolls back into view, pause it when it leaves.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inViewRef.current = entry.isIntersecting;
+        if (entry.isIntersecting) kickRef.current();
+      },
+      { rootMargin: '120px 0px' }
+    );
+    io.observe(root);
+    return () => io.disconnect();
+  }, []);
 
   useIsoLayoutEffect(() => {
     if (!intro || prefersReduced()) return undefined;
@@ -652,10 +671,10 @@ function FlowingMenu({
       if (!allowSweep) return;
       if (touchMode) sweptRef.current = true;
 
-      // Sweep band across rows after category text headers have cleanly risen
-      const start = 550;
-      // Slower steps on touch devices so every row settles before the next one starts.
-      const step = touchMode ? 170 : 130;
+      // Sweep the band top -> bottom, then return to the first row and STAY there.
+      // Starts after the text has risen and the menu is clearly on screen; slow enough to read.
+      const start = 1000;
+      const step = touchMode ? 440 : 420;
 
       for (let index = 0; index < count; index++) {
         loop.timers.push(
@@ -668,28 +687,15 @@ function FlowingMenu({
         );
       }
 
-      if (touchMode) {
-        loop.timers.push(
-          setTimeout(
-            () => {
-              if (!loop.touched) releaseRef.current('bottom');
-            },
-            start + count * step + 120
-          )
-        );
-      } else {
-        // Desktop: quickly and directly sweep from bottom back to top (index 0) and stay there
-        loop.timers.push(
-          setTimeout(
-            () => {
-              if (!loop.touched) {
-                goToRef.current(0, 'bottom');
-              }
-            },
-            start + count * step
-          )
-        );
-      }
+      // One last move home to the first row (same on desktop and touch). No release afterwards.
+      loop.timers.push(
+        setTimeout(
+          () => {
+            if (!loop.touched) goToRef.current(0, 'bottom');
+          },
+          start + count * step + 120
+        )
+      );
     };
 
     const reverseIntro = () => {
@@ -814,28 +820,14 @@ function FlowingMenu({
 
   const onPointerLeave = (event: ReactPointerEvent<HTMLUListElement>) => {
     if (event.pointerType === 'touch') return;
-    const list = listRef.current;
-    const b = band.current;
-    if (!list || b.index < 0) return;
-
-    if (!isDesktop()) {
-      const rect = list.getBoundingClientRect();
-      if (event.clientY <= rect.top) release('top');
-      else if (event.clientY >= rect.bottom) release('bottom');
-      else release(halfOf(event.clientY, b.index));
-      return;
-    }
-
-    // Desktop: with a small delay, move highlighter back to top (category 0) and stay there
+    // Keep the highlight on the last hovered row. Only stop the cursor-follow lean so the band
+    // settles exactly on that row, and cancel any pending return timer.
     cursor.current.y = null;
     if (leaveTimerRef.current) {
       clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
     }
-    leaveTimerRef.current = setTimeout(() => {
-      if (band.current.shown) {
-        goToRef.current(0, 'bottom');
-      }
-    }, 320);
+    kick();
   };
 
   const linkHandlers = (item: FlowingMenuItem, index: number) => ({
@@ -875,20 +867,6 @@ function FlowingMenu({
       if (!event.currentTarget.matches(':focus-visible')) return;
       stopIntro();
       goTo(index, 'top');
-    },
-    onBlur: (event: ReactFocusEvent<HTMLElement>) => {
-      const next = event.relatedTarget as Node | null;
-      if (next && listRef.current?.contains(next)) return;
-      if (!isDesktop()) {
-        release('bottom');
-      } else {
-        if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
-        leaveTimerRef.current = setTimeout(() => {
-          if (band.current.shown) {
-            goToRef.current(0, 'bottom');
-          }
-        }, 320);
-      }
     },
     onClick: (event: ReactMouseEvent<HTMLElement>) => settingsRef.current.onItemClick?.(item, index, event)
   });
