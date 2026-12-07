@@ -266,6 +266,19 @@ html.intro-loading .hero-rise-delay {
   input, textarea, select {
     font-size: 16px !important;
   }
+
+  a, button, [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a:active,
+  a:active *,
+  button:active,
+  button:active *,
+  [role="button"]:active,
+  [role="button"]:active * {
+    color: #d20c0c !important;
+  }
 }
 
 /* Mobile performance: disable expensive GPU compositing effects.
@@ -486,4 +499,39 @@ html.theme-switching *::after {
   ::view-transition-new(*) {
     animation: none !important;
   }
+}
+
+/* ---------- Roll text (links & buttons only) -> paste into app/globals.css ---------- */
+.rt-w {
+  display: inline-block;
+  white-space: nowrap;          /* a word never breaks mid-word */
+}
+
+.rt-c {
+  display: inline-block;
+  overflow: hidden;             /* each letter is clipped to its own box */
+  vertical-align: top;
+  line-height: var(--rt-lh, 1.15);
+}
+
+.rt-c > span {
+  display: block;
+  position: relative;
+  will-change: transform;       /* GSAP drives yPercent on this element */
+}
+
+/* identical copy sits just BELOW the letter, out of flow, so the letter box
+   stays exactly one line tall and the overflow clip hides the copy at rest.
+   Rolling up by 100% brings it into view. */
+.rt-c > span::after {
+  content: attr(data-c);
+  position: absolute;
+  left: 0;
+  top: 100%;
+}
+
+a, button, [role="button"] { cursor: pointer; }
+a:focus-visible, button:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
