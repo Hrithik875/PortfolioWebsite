@@ -6,7 +6,7 @@
 .intro-reveal .card h1,
 .intro-reveal .char,
 .intro-reveal .char span {
-  font-family: var(--font-dm-sans), "DM Sans", sans-serif !important;
+  font-family: var(--font-sans-stack) !important;
   font-synthesis: none;
 }
 

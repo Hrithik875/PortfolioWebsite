@@ -23,6 +23,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Lenis from "lenis";
 import * as THREE from "three";
+import { getFontFamily, whenFontsReady } from "@/lib/fonts-ready";
 
 /* ───────────────────────────── Content ───────────────────────────── */
 
@@ -534,10 +535,10 @@ function tint(img: HTMLImageElement, color: string): HTMLCanvasElement {
 
 /* ──────────────────────────── Paper texture ──────────────────────────── */
 
-const serifFont = (size: number, italic = false) =>
-  `${italic ? "italic " : ""}400 ${size}px "Instrument Serif", Georgia, "Times New Roman", serif`;
+const serifFont = (size: number) =>
+  `400 ${size}px ${getFontFamily("--font-sans")}`;
 const sansBold = (size: number) =>
-  `700 ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  `700 ${size}px ${getFontFamily("--font-sans")}`;
 
 /**
  * Lays out (and optionally draws) the resume into a column.
@@ -636,14 +637,14 @@ function layoutResume(
       if (draw) {
         let rightW = 0;
         if (b.right) {
-          g.font = serifFont(0.98 * f, true);
+          g.font = serifFont(0.98 * f);
           rightW = g.measureText(b.right).width;
         }
         const ts = fit(sansBold, 0.76 * f, title, w - rightW - 0.8 * f);
         g.font = sansBold(ts);
         g.fillText(title, x0, base);
         if (b.right) {
-          g.font = serifFont(0.98 * f, true);
+          g.font = serifFont(0.98 * f);
           g.textAlign = "right";
           g.fillText(b.right, x0 + w, base);
           g.textAlign = "left";
@@ -652,8 +653,8 @@ function layoutResume(
       if (subText) {
         const subBase = base + 0.98 * f;
         if (draw) {
-          const ss = fit((s) => serifFont(s, true), 0.95 * f, subText, w);
-          g.font = serifFont(ss, true);
+          const ss = fit((s) => serifFont(s), 0.95 * f, subText, w);
+          g.font = serifFont(ss);
           g.fillText(subText, x0, subBase);
         }
         y = subBase + 0.3 * f;
@@ -733,7 +734,7 @@ function drawLetter(
     g.drawImage(logo, ax - logoSize / 2, ay - logoSize / 2, logoSize, logoSize);
   } else {
     g.fillStyle = T.paperText;
-    g.font = `bold ${ar * 1.1}px "Instrument Serif", Georgia, serif`;
+    g.font = `700 ${ar * 1.1}px ${getFontFamily("--font-sans")}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText("HM", ax, ay);
@@ -766,7 +767,7 @@ function drawLetter(
     g.save();
     g.translate(L.sigCx * u, sy);
     g.rotate(-0.07);
-    g.font = `${(L.sigW / 2) * u}px "Mrs Saint Delafield", "Homemade Apple", cursive`;
+    g.font = `400 ${(L.sigW / 2) * u}px ${getFontFamily("--font-sans")}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillStyle = T.paperAccent;
@@ -799,7 +800,7 @@ function drawHeadlineMask(
   canvas.height = Math.max(1, Math.round(texH * scale));
   const g = canvas.getContext("2d")!;
   g.scale(scale, scale);
-  g.font = `400 ${fs}px "Anton", "Bebas Neue", Impact, sans-serif`;
+  g.font = `700 ${fs}px ${getFontFamily("--font-sans")}`;
   g.fillStyle = "#ffffff";
   g.textAlign = "left";
   g.textBaseline = "alphabetic";
@@ -818,7 +819,7 @@ function drawHeadlineMask(
 /** Width (in em) of the widest headline row, incl. letter-spacing. */
 function widestRowEm(rows: string[]): number {
   const c = document.createElement("canvas").getContext("2d")!;
-  c.font = `400 100px "Anton", "Bebas Neue", Impact, sans-serif`;
+  c.font = `700 100px ${getFontFamily("--font-sans")}`;
   let widest = 0;
   for (const row of rows) {
     let wd = 0;
@@ -985,17 +986,7 @@ interface Refs {
 async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | null> {
   const { section, stage, host, headline } = refs;
 
-  try {
-    await Promise.all([
-      document.fonts.load('400 1em "Instrument Serif"'),
-      document.fonts.load('italic 400 1em "Instrument Serif"'),
-      document.fonts.load("400 1em Anton"),
-      document.fonts.load('400 1em "Mrs Saint Delafield"'),
-    ]);
-  } catch {
-    /* continue with whatever loaded */
-  }
-  await document.fonts.ready;
+  await whenFontsReady();
   const [logoDarkImg, logoLightImg, signatureImg] = await Promise.all([
     loadImage(LOGO_DARK_SRC),
     loadImage(LOGO_LIGHT_SRC),
@@ -1731,8 +1722,6 @@ export default function ResumePage() {
 /* ───────────────────────────── Styles ───────────────────────────── */
 
 const CSS = `
-@import url("https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=Mrs+Saint+Delafield&display=swap");
-
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-stopped { overflow: hidden; }
@@ -1780,7 +1769,7 @@ html.lenis, html.lenis body { height: auto; }
 }
 .rs-row {
   display: block; white-space: pre;
-  font-family: "Anton", "Bebas Neue", Impact, sans-serif;
+  font-family: var(--font-sans-stack);
   font-weight: 400;
   font-size: ${HEADLINE_FONT_VW}vw;
   line-height: ${HEADLINE_LINE_HEIGHT};
@@ -1808,7 +1797,7 @@ html.lenis, html.lenis body { height: auto; }
   clip: auto; white-space: normal;
   margin: -30svh auto 20svh; padding: 2.4rem 2rem;
   background: var(--rs-paper); color: var(--rs-paper-ink); z-index: 3;
-  font-family: "Instrument Serif", Georgia, serif; font-size: 1.05rem; line-height: 1.5;
+  font-family: var(--font-sans-stack); font-size: 1.05rem; line-height: 1.5;
   text-align: left;
 }
 .rs-flat-logo-wrap {
@@ -1818,16 +1807,16 @@ html.lenis, html.lenis body { height: auto; }
   width: 72px; height: auto;
 }
 .rs-fallback .rs-flat h2 {
-  font: 700 .78rem/1.2 Helvetica, Arial, sans-serif; text-transform: uppercase;
+  font-family: var(--font-sans-stack); font-weight: 700; font-size: .78rem; line-height: 1.2; text-transform: uppercase;
   margin: 1.4rem 0 .5rem; padding-bottom: .25rem;
   border-bottom: 1px solid currentColor;
 }
 .rs-fallback .rs-flat h3 {
-  font: 700 .86rem/1.3 Helvetica, Arial, sans-serif; margin: .8rem 0 .2rem;
+  font-family: var(--font-sans-stack); font-weight: 700; font-size: .86rem; line-height: 1.3; margin: .8rem 0 .2rem;
 }
-.rs-fallback .rs-flat h3 span { font: italic 400 1rem Georgia, serif; }
+.rs-fallback .rs-flat h3 span { font-family: var(--font-sans-stack); font-style: normal; font-weight: 400; font-size: 1rem; }
 .rs-fallback .rs-flat h3 em {
-  display: block; font: italic 400 1rem/1.3 "Instrument Serif", Georgia, serif;
+  display: block; font-family: var(--font-sans-stack); font-style: normal; font-weight: 400; font-size: 1rem; line-height: 1.3;
 }
 .rs-fallback .rs-flat p { margin: .25rem 0; }
 .rs-fallback .rs-flat p.rs-b { padding-left: .9rem; text-indent: -.9rem; }

@@ -117,15 +117,16 @@ const prefersReduced = () =>
 // driven by .skills-heading / .skills-paragraph CSS classes so that media queries
 // control responsive sizing without inline specificity conflicts.
 const headlineStyle: CSSProperties = {
-  fontFamily: "var(--font-about-sans), 'Public Sans', 'Helvetica Neue', Arial, sans-serif",
+  fontFamily: "var(--font-sans-stack)",
   color: "rgb(var(--about-fg, 241, 241, 241))",
   margin: 0,
   textAlign: "left" as const,
   whiteSpace: "nowrap" as const,
+  
 };
 
 const italicAccentStyle: CSSProperties = {
-  fontFamily: "var(--font-about-serif), 'Spectral', Georgia, serif",
+  fontFamily: "var(--font-sans-stack)",
   fontStyle: "italic",
   fontWeight: 600,
   fontSize: "1.05em",
@@ -135,7 +136,7 @@ const italicAccentStyle: CSSProperties = {
 };
 
 const paragraphStyle: CSSProperties = {
-  fontFamily: "var(--font-about-sans), 'Public Sans', 'Helvetica Neue', Arial, sans-serif",
+  fontFamily: "var(--font-sans-stack)",
   fontWeight: 480,
   color: "rgb(var(--about-fg, 241, 241, 241))",
   margin: 0,

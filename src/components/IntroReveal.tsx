@@ -10,6 +10,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useHeroScroll } from "./useHeroScroll";
 import NeonReveal, { type NeonRevealHandle } from "@/components/NeonReveal";
 import HalftoneReveal, { type HalftoneRevealHandle } from "@/components/HalftoneReveal/HalftoneReveal";
+import { getFontFamily, whenFontsReady } from "@/lib/fonts-ready";
 import "./IntroReveal.css";
 
 const emptySubscribe = () => () => {};
@@ -97,23 +98,7 @@ export function IntroReveal() {
     let gsapCtx: gsap.Context | null = null;
 
     const runTimeline = async () => {
-      // 1. Make sure DM Sans 700 is actually loaded before we measure anything.
-      //    Measuring with a fallback font was the cause of the wrong mobile scaling:
-      //    the canvas width of "HRITHIK M" differs between DM Sans and the fallback.
-      //    Ceiling is 1500ms so a very slow network can't block the intro forever.
-      try {
-        if (typeof document !== "undefined" && document.fonts) {
-          await Promise.race([
-            Promise.all([
-              document.fonts.load('700 100px "DM Sans"', "HRITHIK M").catch(() => {}),
-              document.fonts.ready,
-            ]),
-            new Promise((resolve) => setTimeout(resolve, 2000)),
-          ]);
-        }
-      } catch {
-        // Fallback: proceed even if font promise rejected
-      }
+      await whenFontsReady();
 
       if (isCancelled || !containerRef.current) return;
 
@@ -194,8 +179,7 @@ export function IntroReveal() {
         let mStartWidth = 0;
 
         // Read the exact computed webfont family from .intro-reveal
-        const introFontFamily =
-          (root ? getComputedStyle(root).fontFamily : null) || '"DM Sans", sans-serif';
+        const introFontFamily = getFontFamily("--font-sans");
 
         if (isMobile) {
           const targetWidth = window.innerWidth * 0.9;
