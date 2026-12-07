@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Users, Trophy, Globe, Code2, CheckCircle2 } from "lucide-react";
 import { LEADERSHIP_ITEMS, LENS_DETAILS } from "@/data/portfolio-data";
+import RollText from "@/components/RollText";
 
 export default function LeadershipPage() {
   const leadLens = LENS_DETAILS.Lead;
@@ -14,9 +15,9 @@ export default function LeadershipPage() {
       <div className="mb-14">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors mb-6"
+          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] mb-6"
         >
-          <ArrowLeft size={14} /> Back to Home
+          <ArrowLeft size={14} /> <RollText>Back to Home</RollText>
         </Link>
         <div className="flex items-center gap-2 mb-3">
           <span className={`px-3 py-1 rounded-full text-xs font-bold border ${leadLens.bgClass} ${leadLens.textClass}`}>
@@ -82,9 +83,9 @@ export default function LeadershipPage() {
 
         <Link
           href="/work#acm-platform"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--text-primary)] hover:opacity-75 transition-opacity pt-2"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--text-primary)] pt-2"
         >
-          <span>Examine chapter website case study</span>
+          <span><RollText>Examine chapter website case study</RollText></span>
           <ArrowUpRight size={14} />
         </Link>
       </section>

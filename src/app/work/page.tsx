@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { m } from "framer-motion";
+import RollText from "@/components/RollText";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -40,9 +41,9 @@ export default function WorkPage() {
       <div className="mb-12">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors mb-6"
+          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] mb-6"
         >
-          <ArrowLeft size={14} /> Back to Home
+          <ArrowLeft size={14} /> <RollText>Back to Home</RollText>
         </Link>
         <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-[color:var(--text-primary)]">
           Work &amp; Systems.
@@ -61,13 +62,13 @@ export default function WorkPage() {
           type="button"
           suppressHydrationWarning
           onClick={() => setActiveLens("All")}
-          className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
+          className={`px-4 py-2 rounded-full text-xs font-bold ${
             activeLens === "All"
               ? "bg-[color:var(--text-primary)] text-[color:var(--background)] shadow-sm"
-              : "bg-[color:var(--surface)] text-[color:var(--text-secondary)] border border-[color:var(--border)] hover:text-[color:var(--text-primary)]"
+              : "bg-[color:var(--surface)] text-[color:var(--text-secondary)] border border-[color:var(--border)]"
           }`}
         >
-          All Lenses
+          <RollText>All Lenses</RollText>
         </button>
 
         {ALL_LENSES.map((lens) => {
@@ -79,13 +80,13 @@ export default function WorkPage() {
               type="button"
               suppressHydrationWarning
               onClick={() => setActiveLens(lens)}
-              className={`px-4 py-2 rounded-full text-xs font-bold transition-all border ${
+              className={`px-4 py-2 rounded-full text-xs font-bold border ${
                 isSelected
                   ? `${info.bgClass} ${info.textClass} border-current shadow-sm`
-                  : "bg-[color:var(--surface)] text-[color:var(--text-secondary)] border-[color:var(--border)] hover:text-[color:var(--text-primary)]"
+                  : "bg-[color:var(--surface)] text-[color:var(--text-secondary)] border-[color:var(--border)]"
               }`}
             >
-              {lens}
+              <RollText>{lens}</RollText>
             </button>
           );
         })}
