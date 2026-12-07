@@ -1,0 +1,199 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   TYPOGRAPHY SYSTEM — Nohemi Only (weights 400, 500, 600, 700, 800)
+   Desktop reference: 1440px | Mobile reference: 390px | Fluid via rem clamp()
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-sans-stack: var(--font-sans), system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+
+  /* Fluid size tokens (1440px desktop <-> 390px mobile) */
+  --fs-h1:         clamp(2.5rem, 19.7px + 5.208vw, 5rem);        /* 40px  -> 80px */
+  --fs-h2:         clamp(2rem, 23.3px + 2.286vw, 3.5rem);        /* 32px  -> 56px */
+  --fs-statement:  clamp(2.125rem, 25.8px + 2.095vw, 3.5rem);    /* 34px  -> 56px */
+  --fs-h3:         clamp(1.25rem, 18.5px + 0.381vw, 1.5rem);     /* 20px  -> 24px */
+  --fs-h4:         clamp(1rem, 15.3px + 0.19vw, 1.125rem);       /* 16px  -> 18px */
+  --fs-lead:       clamp(1.125rem, 17.3px + 0.19vw, 1.25rem);    /* 18px  -> 20px */
+  --fs-body:       clamp(1rem, 15.6px + 0.095vw, 1.0625rem);     /* 16px  -> 17px */
+  --fs-small:      clamp(0.875rem, 13.6px + 0.095vw, 0.9375rem); /* 14px  -> 15px */
+  --fs-micro:      0.75rem;                                      /* 12px  -> 12px */
+  --fs-date:       0.875rem;                                     /* 14px  -> 14px */
+  --fs-button:     0.9375rem;                                    /* 15px  -> 15px */
+  --fs-metric:     clamp(2.5rem, 34.1px + 1.524vw, 3.5rem);      /* 40px  -> 56px */
+  --fs-index:      0.875rem;                                     /* 14px  -> 14px */
+  --fs-hero-card:  clamp(1.75rem, 23.5px + 1.143vw, 2.5rem);     /* 28px  -> 40px */
+}
+
+/* ── Global rendering defaults ──────────────────────────────────────────── */
+html {
+  font-family: var(--font-sans-stack);
+  font-synthesis: none;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body,
+h1, h2, h3, h4, h5, h6,
+p, a, button, input, textarea, select, label, small, code, pre {
+  font-family: var(--font-sans-stack);
+  font-synthesis: none;
+}
+
+/* No slanted or faux italic anywhere; emphasis = weight 600 */
+em, i, cite, address {
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* Fixed-width digit cell for non-tabular Nohemi numbers */
+.t-digit {
+  display: inline-block;
+  width: 0.66em;
+  text-align: center;
+}
+
+.t-caps {
+  text-transform: uppercase;
+  font-feature-settings: "case";
+}
+
+/* ── Semantic Typography Classes (applied across Stages 2–6) ────────────── */
+.t-h1 {
+  font-family: var(--font-sans-stack);
+  font-weight: 700;
+  font-size: var(--fs-h1);
+  line-height: 1.02;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.t-h2 {
+  font-family: var(--font-sans-stack);
+  font-weight: 700;
+  font-size: var(--fs-h2);
+  line-height: 1.05;
+  letter-spacing: 0em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.t-statement {
+  font-family: var(--font-sans-stack);
+  font-weight: 500;
+  font-size: var(--fs-statement);
+  line-height: 1.12;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.t-accent {
+  font-family: var(--font-sans-stack);
+  font-weight: 700;
+  font-style: normal;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  color: #d20c0c;
+}
+
+.t-h3 {
+  font-family: var(--font-sans-stack);
+  font-weight: 600;
+  font-size: var(--fs-h3);
+  line-height: 1.2;
+  letter-spacing: 0.015em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.t-h4 {
+  font-family: var(--font-sans-stack);
+  font-weight: 600;
+  font-size: var(--fs-h4);
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.t-lead {
+  font-family: var(--font-sans-stack);
+  font-weight: 400;
+  font-size: var(--fs-lead);
+  line-height: 1.55;
+  letter-spacing: 0;
+  text-wrap: pretty;
+  max-width: 62ch;
+}
+
+.t-body {
+  font-family: var(--font-sans-stack);
+  font-weight: 400;
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  letter-spacing: 0;
+  text-wrap: pretty;
+  max-width: 62ch;
+}
+
+.t-small {
+  font-family: var(--font-sans-stack);
+  font-weight: 400;
+  font-size: var(--fs-small);
+  line-height: 1.55;
+  letter-spacing: 0.005em;
+  text-wrap: pretty;
+}
+
+.t-micro {
+  font-family: var(--font-sans-stack);
+  font-weight: 600;
+  font-size: var(--fs-micro);
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-feature-settings: "case";
+}
+
+.t-date {
+  font-family: var(--font-sans-stack);
+  font-weight: 500;
+  font-size: var(--fs-date);
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+.t-nav {
+  font-family: var(--font-sans-stack);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.t-button {
+  font-family: var(--font-sans-stack);
+  font-weight: 600;
+  font-size: var(--fs-button);
+  line-height: 1;
+  letter-spacing: 0.025em;
+}
+
+.t-metric {
+  font-family: var(--font-sans-stack);
+  font-weight: 700;
+  font-size: var(--fs-metric);
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.t-index {
+  font-family: var(--font-sans-stack);
+  font-weight: 500;
+  font-size: var(--fs-index);
+  line-height: 1;
+}
