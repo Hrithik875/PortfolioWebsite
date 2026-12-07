@@ -1,14 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "lenis/dist/lenis.css";
-import {
-  Space_Grotesk,
-  DM_Sans,
-  Public_Sans,
-  Spectral,
-  Instrument_Serif,
-  Inter_Tight,
-} from "next/font/google";
+import { nohemi } from "@/lib/fonts";
+import { FontGate } from "@/components/FontGate";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { IntroProvider } from "@/context/IntroContext";
 import { LenisProvider } from "@/components/LenisProvider";
@@ -18,57 +12,9 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PreventZoom } from "@/components/PreventZoom";
 import { Analytics } from '@vercel/analytics/next';
 
-// Space Grotesk — primary site font for body, headings, and UI chrome
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-space-grotesk",
-  display: "block",
-});
-
-// DM Sans — used by the IntroReveal and Halftone card titles
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-dm-sans",
-  display: "block",
-});
-
-const serif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-serif",
-  display: "block",
-});
-
-// Inter Tight — tight neo-grotesk
-const sans = Inter_Tight({
-  subsets: ["latin"],
-  variable: "--font-sans-tight",
-  display: "block",
-});
-
-// Public Sans is a variable font on Google Fonts: omit `weight` so font-weight 480 works.
-const aboutSans = Public_Sans({
-  subsets: ["latin"],
-  variable: "--font-about-sans",
-  display: "block",
-});
-
-const aboutSerif = Spectral({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
-  style: "italic",
-  variable: "--font-about-serif",
-  display: "block",
-});
-
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  minimumScale: 1,
-  userScalable: false,
 };
 
 export const metadata: Metadata = {
@@ -95,16 +41,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-fonts="pending"
       suppressHydrationWarning
-      className={`intro-loading ${spaceGrotesk.variable} ${dmSans.variable} ${aboutSans.variable} ${aboutSerif.variable} ${serif.variable} ${sans.variable}`}
+      className={`intro-loading ${nohemi.variable}`}
     >
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Anton&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@300..700&display=block"
-          rel="stylesheet"
-        />
+        <noscript>
+          <style>{`html[data-fonts="pending"] body{visibility:visible}`}</style>
+        </noscript>
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -164,7 +108,8 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body suppressHydrationWarning className={`${serif.variable} relative antialiased min-h-screen flex flex-col bg-transparent text-[color:var(--text-primary)] overflow-x-hidden`}>
+      <body suppressHydrationWarning className="relative antialiased min-h-screen flex flex-col bg-transparent text-[color:var(--text-primary)] overflow-x-hidden">
+        <FontGate />
         <PreventZoom />
         <ThemeProvider>
           <IntroProvider>
