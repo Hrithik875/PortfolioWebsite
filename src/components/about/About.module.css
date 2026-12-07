@@ -6,7 +6,7 @@
   z-index: 11;                 /* above the hero (z-index 10), below the next section (z-index 12) */
   height: 235vh;
   color: rgb(var(--about-fg, 240, 240, 240));
-  font-family: var(--font-about-sans), "Public Sans", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans-stack);
   font-synthesis: none;
 }
 
@@ -150,8 +150,8 @@
 .headline {
   margin: 0 0 0 4.5vw;
   max-width: 43vw;
-  font-family: var(--font-about-sans), "Public Sans", "Helvetica Neue", Arial, sans-serif;
-  font-weight: 600;
+  font-family: var(--font-sans-stack);
+  font-weight: 300;
   font-size: clamp(2.2rem, 3.6vw, 5.4rem);
   line-height: 1.35;
   letter-spacing: -0.015em;
@@ -178,10 +178,10 @@
    use, so this is the closest free match (Spectral Italic 400; stroke weight and proportions measured).
    Size: ~72px vs the 69px headline = 1.05em. */
 .serif {
-  font-family: var(--font-about-serif), "Spectral", Georgia, serif;
-  font-style: italic;
+  font-family: var(--font-sans-stack);
+  font-style: normal;
   font-weight: 600;
-  font-size: 1.05em;
+  font-size: 1em;
   line-height: 1;
   letter-spacing: -0.01em;
   color: #d20c0c;
@@ -202,7 +202,7 @@
 
 .paragraph {
   margin: 0;
-  font-family: var(--font-about-sans), "Public Sans", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans-stack);
   font-weight: 480;
   font-size: clamp(1rem, 1.8vw, 2.4rem);      /* fitted to the reference's paragraph line widths: 34.6px @1918 */
   line-height: 1.57;                           /* reference line pitch 54.25px */
@@ -213,7 +213,7 @@
 .info {
   display: inline-block;
   margin-top: 3.7vw;                           /* reference: 92px from last baseline to INFO cap-top @1918 */
-  font-family: var(--font-about-sans), "Public Sans", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans-stack);
   font-weight: 600;
   font-size: clamp(0.8rem, 1.14vw, 1.7rem);   /* reference: cap height 16px => 21.8px @1918 */
   line-height: 1.2;
@@ -232,9 +232,9 @@
 
   .headline {
     margin: 0 0 0 5.5vw; max-width: 89vw;
-    font-size: 6.9vw; line-height: 1.38; font-weight: 450; letter-spacing: -0.02em;
+    font-size: 6.9vw; line-height: 1.38; font-weight: 400; letter-spacing: -0.02em;
   }
-  .serif { font-weight: 400; }
+  .serif { font-weight: 600; }
   .break { display: none; }
 
   .textBlock { margin: 11vw 0 0 5.5vw; width: 89vw; min-width: 0; }

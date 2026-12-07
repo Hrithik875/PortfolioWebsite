@@ -320,7 +320,7 @@ const GLASS_CSS = `
 .lg-link{color:var(--text-primary);color:color-mix(in srgb,var(--text-primary) 82%,transparent);transition:color .25s ease}
 .lg-link:hover,.lg-link-active{color:var(--text-primary)}
 .lg-link-active{font-weight:700}
-.lg-label{display:inline-flex;flex-direction:column;align-items:center}
+.lg-label{display:inline-flex;flex-direction:column;align-items:center;transform:translateY(0.06em)}
 .lg-label::after{content:attr(data-label);font-weight:700;height:0;overflow:hidden;visibility:hidden;pointer-events:none;user-select:none}
 
 /* Text stays readable on any background: very soft halo opposite to the text tone */
@@ -1443,7 +1443,7 @@ export function Navbar() {
   const rightVariants = reveal(0.46);
 
   const actionBase =
-    "flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-bold leading-none whitespace-nowrap active:scale-95 transition-[opacity,border-color,transform] duration-200";
+    "flex items-center gap-1.5 rounded-full px-4 pt-[9.5px] pb-[6.5px] text-[13px] font-bold leading-none whitespace-nowrap active:scale-95 transition-[opacity,border-color,transform] duration-200";
 
   const curve = glassTheme === "dark" ? GLASS.curveDark : GLASS.curveLight;
   const mainBackdrop = refract && tiles ? chainBackdrop("lg-main") : fallbackBackdrop(glassTheme);
@@ -1899,13 +1899,13 @@ export function Navbar() {
                     href={link.href}
                     tabIndex={menuOpen ? 0 : -1}
                     onClick={(e) => handleNavClick(e, link.href)}
-                    className={`${menuRowClass} ${
+                    className={`lg-noink flex flex-row-reverse items-center gap-4 py-2 px-4 rounded-full text-3xl sm:text-3xl font-bold tracking-tight whitespace-nowrap text-[color:var(--text-primary)] transition-opacity ${
                       isActive
-                        ? "font-bold bg-[color:var(--text-primary)]/10 border border-[color:var(--border)] shadow-sm"
-                        : "font-medium opacity-85 hover:opacity-100"
+                        ? "bg-[color:var(--text-primary)]/10 border border-[color:var(--border)] shadow-sm"
+                        : "opacity-85 hover:opacity-100"
                     }`}
                   >
-                    <Icon size={20} strokeWidth={1.8} className="shrink-0" />
+                    <Icon size={22} strokeWidth={2} className="shrink-0" />
                     <span>{link.name}</span>
                   </Link>
                 </div>
