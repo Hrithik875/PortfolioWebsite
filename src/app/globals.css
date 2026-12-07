@@ -344,24 +344,36 @@ html.intro-loading .hero-rise-delay {
   filter: invert(1);
 }
 
-/* ── Skills Section: 35/65 Layout ──────────────────────────────────────── */
+/* ── Skills Section: 35/65 Layout (scroll-driven reveal) ───────────────────
+   --p is written by SkillsSection.tsx (0 -> 1) from scroll position.
+   No transitions or timers: the animation is a pure function of scroll. */
 
-/*
- * Section container: matches the exact left/right distance from viewport edges
- * as the About section above it (5.5vw on mobile, 4.5vw on desktop).
- */
 .skills-section {
+  --sk-h: 6.9vw; /* heading size (mobile) */
+  position: relative;
+  z-index: 5;          /* own stacking context so the section above can never overlap/clip the heading */
+  isolation: isolate;
   width: 100%;
-  padding-left: 5.5vw;
-  padding-right: 5.5vw;
   box-sizing: border-box;
+  padding: clamp(4rem, 14vw, 6rem) 5.5vw 0;
   margin-bottom: 2rem;
 }
 
-/* Mobile-first: stacked column layout (header -> paragraph -> menu) */
+/* Hairline that draws in from the left as the section arrives */
+.skills-rule {
+  height: 1px;
+  width: 100%;
+  background: var(--border);
+  transform-origin: left center;
+  transform: scaleX(var(--p, 0));
+  margin-bottom: clamp(2rem, 6vw, 3rem);
+  will-change: transform;
+}
+
+/* Mobile-first: stacked column (heading -> paragraph -> menu) */
 .skills-layout {
-  display: flex !important;
-  flex-direction: column !important;
+  display: flex;
+  flex-direction: column;
   gap: 0;
   width: 100%;
 }
@@ -373,92 +385,115 @@ html.intro-loading .hero-rise-delay {
   justify-content: center;
 }
 
-/* Mobile: exact match to About headline on mobile */
-.skills-heading {
-  font-size: 6.9vw !important;
-  font-weight: 450 !important;
-  letter-spacing: -0.02em !important;
-  line-height: 1.38 !important;
-  white-space: nowrap !important;
+/* Mask for the heading. Padding gives glyphs room (italic overhang, descender of "y"/"g"),
+   the equal negative margin cancels it so layout does not move. Sizes are in em of --sk-h. */
+.skills-heading-clip {
+  font-size: var(--sk-h);
+  overflow: hidden;
+  padding: 0.12em 0.15em 0.3em;
+  margin: -0.12em -0.15em -0.3em;
 }
 
-/* Mobile paragraph spacing */
+.skills-heading {
+  font-size: inherit;
+  font-weight: 450;
+  letter-spacing: -0.02em;
+  line-height: 1.38;
+  white-space: nowrap;
+}
+
 .skills-para-clip {
+  overflow: hidden;
+  padding-bottom: 0.25em;
   margin-top: clamp(0.85rem, 3.5vw, 1.4rem);
+  margin-bottom: -0.25em;
 }
 
 .skills-paragraph {
-  font-size: clamp(0.92rem, 3.4vw, 1.15rem) !important;
-  line-height: 1.6 !important;
-  font-weight: 480 !important;
+  font-size: clamp(0.92rem, 3.4vw, 1.15rem);
+  line-height: 1.6;
+  font-weight: 480;
 }
 
-/* Mobile: generous gap between paragraph and FlowingMenu card */
-.skills-right-panel {
+/* Text rises from inside its mask, driven by --p */
+.sk-rise {
+  display: block;
+  transform: translate3d(0, calc((1 - var(--p, 0)) * 130%), 0);
+  opacity: clamp(0, calc(var(--p, 0) * 4), 1);
+  will-change: transform, opacity;
+}
+
+/* Static slot (measured by JS, never transformed). svh keeps the height stable while the
+   mobile address bar shows/hides, so FlowingMenu is not re-measured mid-scroll. */
+.skills-right-slot {
   width: 100%;
   margin-top: clamp(2.5rem, 8vw, 4rem);
   height: clamp(480px, 75vh, 620px);
+  height: clamp(480px, 75svh, 620px);
+}
+
+/* Animated card: rises, fades and scales up slightly as it enters */
+.skills-right-panel {
+  position: relative;
+  width: 100%;
+  height: 100%;
   border-radius: 2rem;
   overflow: hidden;
   border: 1px solid var(--border);
+  transform-origin: 50% 0;
+  transform: translate3d(0, calc((1 - var(--p, 0)) * 72px), 0)
+    scale(calc(0.97 + 0.03 * var(--p, 0)));
+  opacity: clamp(0, calc(var(--p, 0) * 2.2), 1);
+  will-change: transform, opacity;
 }
 
-/* ── Desktop (≥1024px): 35/65 split, side-by-side ── */
+/* ── Desktop (≥1024px): 35/65 split ── */
 @media (min-width: 1024px) {
   .skills-section {
-    padding-left: 4.5vw;
-    padding-right: 4.5vw;
-    padding-top: clamp(5rem, 10vh, 8rem);
-    padding-bottom: clamp(5rem, 10vh, 8rem);
+    --sk-h: clamp(2.2rem, 3.6vw, 5.4rem);
+    padding: clamp(4rem, 8vh, 6rem) 4.5vw clamp(5rem, 10vh, 8rem);
     margin-bottom: 0;
   }
 
+  .skills-rule {
+    margin-bottom: clamp(3rem, 7vh, 5rem);
+  }
+
   .skills-layout {
-    flex-direction: row !important;
+    flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    gap: 0;
   }
 
   .skills-left-panel {
     width: 35%;
     flex-shrink: 0;
     padding-right: clamp(2rem, 3.5vw, 4.5rem);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
     text-align: left;
+  }
+
+  .skills-heading {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.35;
   }
 
   .skills-para-clip {
     margin-top: clamp(1.2rem, 2vw, 2rem);
   }
 
-  .skills-right-panel {
+  .skills-paragraph {
+    font-size: clamp(0.95rem, 1.35vw, 1.55rem);
+    line-height: 1.57;
+    white-space: normal;
+  }
+
+  .skills-right-slot {
     width: 65%;
     flex-shrink: 0;
-    margin-top: 0;        /* reset mobile top-margin */
+    margin-top: 0;
     height: clamp(560px, 85vh, 820px);
-  }
-
-  /*
-   * Desktop heading: exact match to About headline ("Thoughtful by design...")
-   * font-about-sans, weight 600, clamp(2.2rem, 3.6vw, 5.4rem), line-height 1.35
-   */
-  .skills-heading {
-    font-size: clamp(2.2rem, 3.6vw, 5.4rem) !important;
-    font-weight: 600 !important;
-    letter-spacing: -0.015em !important;
-    line-height: 1.35 !important;
-    white-space: nowrap !important;
-  }
-
-  /* Matches About paragraph typography: font-about-sans, weight 480 */
-  .skills-paragraph {
-    font-size: clamp(0.95rem, 1.35vw, 1.55rem) !important;
-    line-height: 1.57 !important;
-    font-weight: 480 !important;
-    white-space: normal;
+    height: clamp(560px, 85svh, 820px);
   }
 }
 
@@ -466,6 +501,15 @@ html.intro-loading .hero-rise-delay {
 .max-w-5xl .skills-section {
   padding-left: 0;
   padding-right: 0;
+}
+
+/* Reduced motion: show everything, no movement */
+@media (prefers-reduced-motion: reduce) {
+  .skills-section .sk-rise,
+  .skills-section .skills-right-panel,
+  .skills-section .skills-rule {
+    --p: 1;
+  }
 }
 
 /* ── Atomic theme switch (View Transitions) ────────────────────────────

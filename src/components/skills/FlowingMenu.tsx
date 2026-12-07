@@ -624,18 +624,18 @@ function FlowingMenu({
 
       // Animate lines up with smooth staggered CSS transitions
       lines.forEach((node, index) => {
-        node.style.transition = `transform 950ms ${EASE} ${index * 60}ms, opacity 950ms ease ${index * 60}ms`;
+        node.style.transition = `transform 800ms ${EASE} ${index * 40}ms, opacity 600ms ease ${index * 40}ms`;
         node.style.transform = 'translateY(0)';
         node.style.opacity = '1';
       });
 
       fades.forEach((node, index) => {
-        node.style.transition = `opacity 800ms ease ${150 + index * 40}ms`;
+        node.style.transition = `opacity 600ms ease ${80 + index * 30}ms`;
         node.style.opacity = '1';
       });
 
       rules.forEach((node, index) => {
-        node.style.transition = `transform 950ms ${EASE} ${index * 50}ms`;
+        node.style.transition = `transform 800ms ${EASE} ${index * 35}ms`;
         node.style.transformOrigin = 'left';
         node.style.transform = 'scaleX(1)';
       });
@@ -653,9 +653,9 @@ function FlowingMenu({
       if (touchMode) sweptRef.current = true;
 
       // Sweep band across rows after category text headers have cleanly risen
-      const start = 1100 + count * 50;
+      const start = 550;
       // Slower steps on touch devices so every row settles before the next one starts.
-      const step = touchMode ? 320 : 260;
+      const step = touchMode ? 170 : 130;
 
       for (let index = 0; index < count; index++) {
         loop.timers.push(

@@ -101,28 +101,32 @@ export const SKILL_ITEMS: FlowingMenuItem[] = [
 const useIsoLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
-const RISE_DURATION = 1350;
-
-// How far the heading is pushed down when hidden. It is larger than 110% because
-// the clip wrapper below has extra bottom padding (so descenders are not cut off).
-const HEADING_HIDDEN = "150%";
-
 const prefersReduced = () =>
   typeof window !== "undefined" &&
   (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 
-// ─── Inline styles for typography matching About section ───────────────────
-// Note: font-size, font-weight, letter-spacing, line-height, white-space are
-// driven by .skills-heading / .skills-paragraph CSS classes so that media queries
-// control responsive sizing without inline specificity conflicts.
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+// Ease-out: content becomes visible quickly, then settles. This is what removes the "blank" feeling.
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+
+interface Reveal {
+  /** Element that is NOT transformed, so measuring it never feeds back into the animation. */
+  anchor: HTMLElement;
+  /** Element that receives the --p custom property (0 -> 1). */
+  target: HTMLElement;
+  /** Progress starts when anchor.top reaches this fraction of the viewport height (1 = bottom edge). */
+  start: number;
+  /** Progress completes after the anchor has travelled this fraction of the viewport height. */
+  span: number;
+  last: number;
+}
+
+// Typography that is colour/family only. Sizes, weights and spacing live in globals.css.
 const headlineStyle: CSSProperties = {
   fontFamily: "var(--font-sans-stack)",
   color: "rgb(var(--about-fg, 241, 241, 241))",
   margin: 0,
-  textAlign: "left" as const,
-  whiteSpace: "nowrap" as const,
-  
+  textAlign: "left",
 };
 
 const italicAccentStyle: CSSProperties = {
@@ -142,180 +146,96 @@ const paragraphStyle: CSSProperties = {
   margin: 0,
 };
 
-// The heading is revealed by sliding it up inside an overflow:hidden wrapper.
-// That wrapper used to cut off descenders (the "y" in Playground) and the edge of the
-// italic glyphs. The padding below gives the glyphs room and the equal negative margin
-// cancels it out, so the layout does not move at all.
-const headingClipStyle: CSSProperties = {
-  overflow: "hidden",
-  padding: "8px 12px 20px",
-  margin: "-8px -12px -20px",
-};
-
 export function SkillsSection({ className = "" }: { className?: string }) {
   const sectionRef = useRef<HTMLElement>(null);
-  const headingClipRef = useRef<HTMLDivElement>(null);
-  const headingInnerRef = useRef<HTMLHeadingElement>(null);
-  const paraClipRef = useRef<HTMLDivElement>(null);
-  const paraInnerRef = useRef<HTMLParagraphElement>(null);
-  const menuWrapRef = useRef<HTMLDivElement>(null);
+  const ruleRef = useRef<HTMLDivElement>(null);
+  const headingAnchorRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const paraAnchorRef = useRef<HTMLDivElement>(null);
+  const paraRef = useRef<HTMLParagraphElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Flips to true once and never goes back, so the menu text intro plays a single time.
   const [triggerMenuIntro, setTriggerMenuIntro] = useState(false);
 
   useIsoLayoutEffect(() => {
-    const headingInner = headingInnerRef.current;
-    const paraInner = paraInnerRef.current;
-    const menuWrap = menuWrapRef.current;
-    if (!headingInner || !paraInner || !menuWrap) return;
+    const section = sectionRef.current;
+    const rule = ruleRef.current;
+    const headingAnchor = headingAnchorRef.current;
+    const heading = headingRef.current;
+    const paraAnchor = paraAnchorRef.current;
+    const para = paraRef.current;
+    const slot = slotRef.current;
+    const panel = panelRef.current;
+    if (!section || !rule || !headingAnchor || !heading || !paraAnchor || !para || !slot || !panel) {
+      return;
+    }
 
-    const reduced = prefersReduced();
-
-    if (reduced) {
-      // Show everything immediately with no animation
-      headingInner.style.transform = "translateY(0)";
-      headingInner.style.opacity = "1";
-      paraInner.style.transform = "translateY(0)";
-      paraInner.style.opacity = "1";
-      menuWrap.style.opacity = "1";
-      menuWrap.style.filter = "blur(0px)";
+    // Reduced motion: CSS already shows everything (see globals.css). Just let the menu text appear.
+    if (prefersReduced()) {
       setTriggerMenuIntro(true);
       return;
     }
 
-    // Pre-hide elements before viewport entry
-    headingInner.style.transform = `translateY(${HEADING_HIDDEN})`;
-    headingInner.style.opacity = "0";
-    paraInner.style.transform = "translateY(110%)";
-    paraInner.style.opacity = "0";
-    menuWrap.style.opacity = "0";
-    menuWrap.style.transform = "translateY(24px)";
+    const reveals: Reveal[] = [
+      // Hairline divider draws in first: visually ties this section to the one above.
+      { anchor: rule, target: rule, start: 1.0, span: 0.3, last: -1 },
+      { anchor: headingAnchor, target: heading, start: 0.94, span: 0.3, last: -1 },
+      { anchor: paraAnchor, target: para, start: 0.92, span: 0.3, last: -1 },
+      { anchor: slot, target: panel, start: 0.97, span: 0.42, last: -1 },
+    ];
+    const panelReveal = reveals[3];
+    let introFired = false;
 
-    let isRevealed = false;
-    let timers: number[] = [];
-
-    const clearAllTimers = () => {
-      timers.forEach(window.clearTimeout);
-      timers = [];
-    };
-
-    // ── FORWARD ANIMATION (When entering viewport: 40% from bottom / 60% from top) ──
-    const play = () => {
-      if (isRevealed) return;
-      isRevealed = true;
-      clearAllTimers();
-
-      // 1. Heading rises up at t=0
-      headingInner.style.transition = `transform ${RISE_DURATION}ms ${EASE}, opacity ${RISE_DURATION}ms ${EASE}`;
-      headingInner.style.transform = "translateY(0)";
-      headingInner.style.opacity = "1";
-
-      // 2. Paragraph rises up at t=120ms
-      timers.push(
-        window.setTimeout(() => {
-          paraInner.style.transition = `transform ${RISE_DURATION}ms ${EASE}, opacity ${RISE_DURATION}ms ${EASE}`;
-          paraInner.style.transform = "translateY(0)";
-          paraInner.style.opacity = "1";
-        }, 120)
-      );
-
-      // 3. FlowingMenu container rises up & fades in at t=280ms
-      timers.push(
-        window.setTimeout(() => {
-          menuWrap.style.transition = `opacity 850ms ease, transform 850ms ${EASE}`;
-          menuWrap.style.opacity = "1";
-          menuWrap.style.transform = "translateY(0)";
-        }, 280)
-      );
-
-      // 4. FlowingMenu category text headers animate and band sweeps at t=420ms
-      timers.push(
-        window.setTimeout(() => {
-          setTriggerMenuIntro(true);
-        }, 420)
-      );
-    };
-
-    // ── REVERSE ANIMATION (When scrolling back up) ──
-    const reverse = () => {
-      if (!isRevealed) return;
-      isRevealed = false;
-      clearAllTimers();
-
-      // 1. FlowingMenu items glide back down in reverse
-      setTriggerMenuIntro(false);
-
-      // 2. FlowingMenu container fades down
-      menuWrap.style.transition = `opacity 550ms ease, transform 550ms ${EASE}`;
-      menuWrap.style.opacity = "0";
-      menuWrap.style.transform = "translateY(24px)";
-
-      // 3. Paragraph glides back down
-      paraInner.style.transition = `transform 650ms ${EASE}, opacity 550ms ease`;
-      paraInner.style.transform = "translateY(110%)";
-      paraInner.style.opacity = "0";
-
-      // 4. Heading glides back down with small delay
-      timers.push(
-        window.setTimeout(() => {
-          headingInner.style.transition = `transform 650ms ${EASE}, opacity 550ms ease`;
-          headingInner.style.transform = `translateY(${HEADING_HIDDEN})`;
-          headingInner.style.opacity = "0";
-        }, 70)
-      );
-    };
-
-    let rafId = 0;
-    const check = () => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        if (!headingClipRef.current) return;
-        const rect = headingClipRef.current.getBoundingClientRect();
-        const vh = window.innerHeight;
-
-        // Trigger threshold: triggers earlier when heading reaches 40% from bottom (y <= 0.60 * vh)
-        const triggerY = vh * 0.60;
-        // Reverse threshold: 66% (slight hysteresis so it smoothly reverses when scrolling back up)
-        const reverseY = vh * 0.66;
-
-        if (rect.top <= triggerY && rect.bottom >= 0) {
-          play();
-        } else if (rect.top > reverseY) {
-          reverse();
+    const update = () => {
+      const vh = window.innerHeight;
+      for (const r of reveals) {
+        const top = r.anchor.getBoundingClientRect().top;
+        const p = easeOut(clamp01((vh * r.start - top) / (vh * r.span)));
+        // Skip tiny changes to avoid needless style recalculation, but always write the end states.
+        if (p !== r.last && (Math.abs(p - r.last) > 0.0008 || p === 0 || p === 1)) {
+          r.target.style.setProperty("--p", p.toFixed(4));
+          r.last = p;
         }
-      });
+      }
+      // Menu row text plays the moment the panel starts entering (not after a delay).
+      if (!introFired && panelReveal.last > 0.06) {
+        introFired = true;
+        setTriggerMenuIntro(true);
+      }
     };
 
-    // Initial check on mount
-    check();
+    // Set the correct state before the first paint (no flash, correct on reload / jump links).
+    update();
 
-    // On phones the browser address bar shows/hides while scrolling, which fires
-    // `resize` with only the height changed. Ignore those so they don't re-run the
-    // reveal logic mid-scroll; only react to real width changes (rotation, window resize).
-    let lastWidth = window.innerWidth;
-    const onResize = () => {
-      if (window.innerWidth === lastWidth) return;
-      lastWidth = window.innerWidth;
-      check();
+    // Run a rAF loop only while the section is near the viewport. Reading position every frame keeps
+    // us in lockstep with Lenis, with no dependency on window.__lenis existing.
+    let raf = 0;
+    let near = true;
+    const loop = () => {
+      update();
+      raf = near ? requestAnimationFrame(loop) : 0;
     };
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        near = entry.isIntersecting;
+        if (near) {
+          if (!raf) raf = requestAnimationFrame(loop);
+        } else {
+          update(); // settle at the correct end state (0 if far below, 1 if far above)
+        }
+      },
+      { rootMargin: "60% 0px 60% 0px" }
+    );
+    io.observe(section);
 
-    // Listen to native scroll & resize
-    window.addEventListener("scroll", check, { passive: true });
-    window.addEventListener("resize", onResize, { passive: true });
-
-    // Also listen to Lenis smooth scroll if present
-    const win = window as unknown as {
-      __lenis?: {
-        on: (event: string, cb: () => void) => void;
-        off: (event: string, cb: () => void) => void;
-      };
-    };
-    win.__lenis?.on("scroll", check);
+    window.addEventListener("resize", update, { passive: true });
 
     return () => {
-      cancelAnimationFrame(rafId);
-      clearAllTimers();
-      window.removeEventListener("scroll", check);
-      window.removeEventListener("resize", onResize);
-      win.__lenis?.off("scroll", check);
+      io.disconnect();
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", update);
     };
   }, []);
 
@@ -325,35 +245,27 @@ export function SkillsSection({ className = "" }: { className?: string }) {
       ref={sectionRef}
       className={`skills-section ${className}`}
     >
-      {/* ── Layout wrapper: purely CSS-driven flex — NO inline flex overrides ── */}
+      {/* Hairline divider: draws in as the section arrives */}
+      <div ref={ruleRef} className="skills-rule" aria-hidden="true" />
+
       <div className="skills-layout">
-        {/* ── LEFT PANEL: 35% desktop, full width mobile ── */}
+        {/* ── LEFT: heading + paragraph ── */}
         <div className="skills-left-panel">
-          {/* Heading with overflow-hidden clip (padded so descenders are not cut) */}
-          <div
-            ref={headingClipRef}
-            style={headingClipStyle}
-          >
+          <div ref={headingAnchorRef} className="skills-heading-clip">
             <h2
-              ref={headingInnerRef}
+              ref={headingRef}
               style={headlineStyle}
-              className="skills-heading"
+              className="skills-heading sk-rise"
             >
-              My{" "}
-              <em style={italicAccentStyle}>Playground</em>
+              My <em style={italicAccentStyle}>Playground</em>
             </h2>
           </div>
 
-          {/* Paragraph with overflow-hidden clip */}
-          <div
-            ref={paraClipRef}
-            style={{ overflow: "hidden" }}
-            className="skills-para-clip"
-          >
+          <div ref={paraAnchorRef} className="skills-para-clip">
             <p
-              ref={paraInnerRef}
+              ref={paraRef}
               style={paragraphStyle}
-              className="skills-paragraph"
+              className="skills-paragraph sk-rise"
             >
               A collection of tools, technologies, and ideas I use to turn
               problems into practical solutions and concepts into meaningful
@@ -362,46 +274,46 @@ export function SkillsSection({ className = "" }: { className?: string }) {
           </div>
         </div>
 
-        {/* ── RIGHT PANEL: 65% desktop, full width mobile ── */}
-        <div
-          ref={menuWrapRef}
-          className="skills-right-panel"
-          style={{
-            position: "relative",
-            // Vertical page scrolling stays native over the menu; the menu only
-            // reacts to deliberate taps, never to a scroll gesture.
-            touchAction: "pan-y",
-            WebkitTapHighlightColor: "transparent",
-          }}
-        >
-          <FlowingMenu
-            items={SKILL_ITEMS}
-            speed={60}
-            stretch={0.6}
-            magnet={0.25}
-            followCursor={0.4}
-            direction="left"
-            duration={0.5}
-            bandInset={0}
-            bandRadius={0}
-            carryContent={false}
-            dividers
-            dimInactive={false}
-            align="center"
-            showIndex={false}
-            showArrow={false}
-            imageShape="pill"
-            imageLayout="group"
-            intro
-            triggerIntro={triggerMenuIntro}
-            touchIntroSweep="once"
-            ariaLabel="Skills"
-            textColor="var(--text-primary)"
-            bgColor="var(--background)"
-            marqueeBgColor="var(--text-primary)"
-            marqueeTextColor="var(--background)"
-            borderColor="var(--border)"
-          />
+        {/* ── RIGHT: static slot (measured) + animated panel ── */}
+        <div ref={slotRef} className="skills-right-slot">
+          <div
+            ref={panelRef}
+            className="skills-right-panel"
+            style={{
+              // Vertical page scrolling stays native over the menu.
+              touchAction: "pan-y",
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            <FlowingMenu
+              items={SKILL_ITEMS}
+              speed={60}
+              stretch={0.6}
+              magnet={0.25}
+              followCursor={0.4}
+              direction="left"
+              duration={0.5}
+              bandInset={0}
+              bandRadius={0}
+              carryContent={false}
+              dividers
+              dimInactive={false}
+              align="center"
+              showIndex={false}
+              showArrow={false}
+              imageShape="pill"
+              imageLayout="group"
+              intro
+              triggerIntro={triggerMenuIntro}
+              touchIntroSweep="once"
+              ariaLabel="Skills"
+              textColor="var(--text-primary)"
+              bgColor="var(--background)"
+              marqueeBgColor="var(--text-primary)"
+              marqueeTextColor="var(--background)"
+              borderColor="var(--border)"
+            />
+          </div>
         </div>
       </div>
     </section>
