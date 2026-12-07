@@ -335,7 +335,7 @@ const DESKTOP_LAYOUT: LetterLayout = {
   colX: 4.5,
   colW: 91,
   textTop: 14.5, // was 24 → text starts right under the avatar
-  textBottom: 152, // was 136 → text runs down to just above the signature
+  textBottom: 158, // signature removed → text can use the full lower band
   maxFont: 3.2, // was 2.4
   sigCx: 50,
   sigY: 157.3, // was 142.5 → pushed toward the bottom edge
@@ -350,7 +350,7 @@ const COMPACT_LAYOUT: LetterLayout = {
   colX: 4.5,
   colW: 91,
   textTop: 20, // was 33
-  textBottom: 195, // was 172
+  textBottom: 202, // signature removed → text can use the full lower band
   maxFont: 4.4, // was 2.8
   sigCx: 50,
   sigY: 202, // was 182
@@ -399,7 +399,7 @@ const C_HEADLINE_BOTTOM_LIMIT = 0.86;
 
 /** Smoothing time constants (seconds). */
 const FOLD_TAU = 0.11;
-const LENIS_LERP = 0.085;
+const LENIS_LERP = 0.055;
 
 /** Headline travel keyframes (viewport heights). */
 const HEADLINE_FIRST_CAP_TOP = 0.142;
@@ -617,7 +617,7 @@ function layoutResume(
   for (const b of RESUME) {
     if (b.t === "section") {
       if (!first) y += 0.7 * f;
-      const hs = 0.7 * f;
+      const hs = f;
       const base = y + hs * 0.85;
       if (draw) {
         g.font = sansBold(hs);
@@ -640,7 +640,7 @@ function layoutResume(
           g.font = serifFont(0.98 * f);
           rightW = g.measureText(b.right).width;
         }
-        const ts = fit(sansBold, 0.76 * f, title, w - rightW - 0.8 * f);
+        const ts = fit(sansBold, f, title, w - rightW - 0.8 * f);
         g.font = sansBold(ts);
         g.fillText(title, x0, base);
         if (b.right) {
@@ -681,7 +681,7 @@ function layoutResume(
     } else {
       // skill line: bold label, then wrapped text
       const text = compact && b.c ? b.c : b.text;
-      g.font = sansBold(0.7 * f);
+      g.font = sansBold(f);
       const label = `${b.label}:`;
       const lw = g.measureText(label).width + 0.4 * f;
       g.font = serifFont(f);
@@ -690,7 +690,7 @@ function layoutResume(
         const base = y + 0.8 * f + i * LH;
         if (!draw) return;
         if (i === 0) {
-          g.font = sansBold(0.7 * f);
+          g.font = sansBold(f);
           g.fillText(label, x0, base);
         }
         g.font = serifFont(f);
@@ -754,26 +754,6 @@ function drawLetter(
   }
   g.fillStyle = T.paperText;
   layoutResume(g, T, colX, colW, top, lo, true, L.compact);
-
-  /* signature */
-  const sy = L.sigY * u;
-  if (signature) {
-    const w = L.sigW * u;
-    const h = (signature.height / signature.width) * w;
-    // a dark signature would vanish on the dark paper → recolour it to the ink colour
-    const src: CanvasImageSource = isDark ? tint(signature, T.paperAccent) : signature;
-    g.drawImage(src, L.sigCx * u - w / 2, sy - h / 2, w, h);
-  } else {
-    g.save();
-    g.translate(L.sigCx * u, sy);
-    g.rotate(-0.07);
-    g.font = `400 ${(L.sigW / 2) * u}px ${getFontFamily("--font-sans")}`;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillStyle = T.paperAccent;
-    g.fillText(SIGNATURE_FALLBACK_TEXT, 0, 0);
-    g.restore();
-  }
 
   return canvas;
 }
@@ -1807,12 +1787,12 @@ html.lenis, html.lenis body { height: auto; }
   width: 72px; height: auto;
 }
 .rs-fallback .rs-flat h2 {
-  font-family: var(--font-sans-stack); font-weight: 700; font-size: .78rem; line-height: 1.2; text-transform: uppercase;
+  font-family: var(--font-sans-stack); font-weight: 700; font-size: 1.05rem; line-height: 1.2; text-transform: uppercase;
   margin: 1.4rem 0 .5rem; padding-bottom: .25rem;
   border-bottom: 1px solid currentColor;
 }
 .rs-fallback .rs-flat h3 {
-  font-family: var(--font-sans-stack); font-weight: 700; font-size: .86rem; line-height: 1.3; margin: .8rem 0 .2rem;
+  font-family: var(--font-sans-stack); font-weight: 700; font-size: 1.05rem; line-height: 1.3; margin: .8rem 0 .2rem;
 }
 .rs-fallback .rs-flat h3 span { font-family: var(--font-sans-stack); font-style: normal; font-weight: 400; font-size: 1rem; }
 .rs-fallback .rs-flat h3 em {
