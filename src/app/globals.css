@@ -344,12 +344,13 @@ html.intro-loading .hero-rise-delay {
   filter: invert(1);
 }
 
-/* ── Skills Section: 35/65 Layout (scroll-driven reveal) ───────────────────
-   --p is written by SkillsSection.tsx (0 -> 1) from scroll position.
-   No transitions or timers: the animation is a pure function of scroll. */
+/* ── Skills Section: 35/65 Layout ──────────────────────────────────────────
+   Reveals are plain CSS transitions on transform/opacity (compositor-only),
+   switched on once by SkillsSection.tsx via the data-in attribute. */
 
 .skills-section {
   --sk-h: 6.9vw; /* heading size (mobile) */
+  --sk-ease: cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
   z-index: 5;          /* own stacking context so the section above can never overlap/clip the heading */
   isolation: isolate;
@@ -359,15 +360,18 @@ html.intro-loading .hero-rise-delay {
   margin-bottom: 2rem;
 }
 
-/* Hairline that draws in from the left as the section arrives */
+/* Hairline that draws in from the left */
 .skills-rule {
   height: 1px;
   width: 100%;
   background: var(--border);
   transform-origin: left center;
-  transform: scaleX(var(--p, 0));
+  transform: scaleX(0);
   margin-bottom: clamp(2rem, 6vw, 3rem);
-  will-change: transform;
+}
+.skills-rule[data-in] {
+  transform: scaleX(1);
+  transition: transform 1200ms var(--sk-ease);
 }
 
 /* Mobile-first: stacked column (heading -> paragraph -> menu) */
@@ -385,8 +389,8 @@ html.intro-loading .hero-rise-delay {
   justify-content: center;
 }
 
-/* Mask for the heading. Padding gives glyphs room (italic overhang, descender of "y"/"g"),
-   the equal negative margin cancels it so layout does not move. Sizes are in em of --sk-h. */
+/* Mask for the heading. Padding gives glyphs room (italic overhang, descenders),
+   the equal negative margin cancels it so layout does not move. */
 .skills-heading-clip {
   font-size: var(--sk-h);
   overflow: hidden;
@@ -415,15 +419,24 @@ html.intro-loading .hero-rise-delay {
   font-weight: 480;
 }
 
-/* Text rises from inside its mask, driven by --p */
+/* Text rises out of its mask */
 .sk-rise {
   display: block;
-  transform: translate3d(0, calc((1 - var(--p, 0)) * 130%), 0);
-  opacity: clamp(0, calc(var(--p, 0) * 4), 1);
-  will-change: transform, opacity;
+  transform: translate3d(0, 130%, 0);
+  opacity: 0;
+}
+.sk-rise[data-in] {
+  transform: none;
+  opacity: 1;
+  transition:
+    transform 1000ms var(--sk-ease) var(--sk-d, 0ms),
+    opacity 700ms ease var(--sk-d, 0ms);
+}
+.skills-paragraph {
+  --sk-d: 90ms; /* tiny stagger after the heading */
 }
 
-/* Static slot (measured by JS, never transformed). svh keeps the height stable while the
+/* Static slot (observed by JS, never transformed). svh keeps the height stable while the
    mobile address bar shows/hides, so FlowingMenu is not re-measured mid-scroll. */
 .skills-right-slot {
   width: 100%;
@@ -432,7 +445,8 @@ html.intro-loading .hero-rise-delay {
   height: clamp(480px, 75svh, 620px);
 }
 
-/* Animated card: rises, fades and scales up slightly as it enters */
+/* Menu card: a single cheap slide-up (transform only, no scale, no opacity on the heavy subtree).
+   The row text inside fades/rises through FlowingMenu's own intro. */
 .skills-right-panel {
   position: relative;
   width: 100%;
@@ -440,11 +454,13 @@ html.intro-loading .hero-rise-delay {
   border-radius: 2rem;
   overflow: hidden;
   border: 1px solid var(--border);
-  transform-origin: 50% 0;
-  transform: translate3d(0, calc((1 - var(--p, 0)) * 72px), 0)
-    scale(calc(0.97 + 0.03 * var(--p, 0)));
-  opacity: clamp(0, calc(var(--p, 0) * 2.2), 1);
-  will-change: transform, opacity;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  transform: translate3d(0, 56px, 0);
+}
+.skills-right-panel[data-in] {
+  transform: none;
+  transition: transform 900ms var(--sk-ease);
 }
 
 /* ── Desktop (≥1024px): 35/65 split ── */
@@ -505,10 +521,12 @@ html.intro-loading .hero-rise-delay {
 
 /* Reduced motion: show everything, no movement */
 @media (prefers-reduced-motion: reduce) {
-  .skills-section .sk-rise,
-  .skills-section .skills-right-panel,
-  .skills-section .skills-rule {
-    --p: 1;
+  .skills-rule,
+  .sk-rise,
+  .skills-right-panel {
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
   }
 }
 

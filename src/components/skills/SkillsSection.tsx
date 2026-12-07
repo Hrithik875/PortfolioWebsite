@@ -105,23 +105,7 @@ const prefersReduced = () =>
   typeof window !== "undefined" &&
   (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-// Ease-out: content becomes visible quickly, then settles. This is what removes the "blank" feeling.
-const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
-
-interface Reveal {
-  /** Element that is NOT transformed, so measuring it never feeds back into the animation. */
-  anchor: HTMLElement;
-  /** Element that receives the --p custom property (0 -> 1). */
-  target: HTMLElement;
-  /** Progress starts when anchor.top reaches this fraction of the viewport height (1 = bottom edge). */
-  start: number;
-  /** Progress completes after the anchor has travelled this fraction of the viewport height. */
-  span: number;
-  last: number;
-}
-
-// Typography that is colour/family only. Sizes, weights and spacing live in globals.css.
+// Colour / family only. Sizes, weights and spacing live in globals.css.
 const headlineStyle: CSSProperties = {
   fontFamily: "var(--font-sans-stack)",
   color: "rgb(var(--about-fg, 241, 241, 241))",
@@ -146,8 +130,20 @@ const paragraphStyle: CSSProperties = {
   margin: 0,
 };
 
+interface WatchItem {
+  /** Static (never transformed) element that is observed. */
+  watch: HTMLElement;
+  /** Element that gets the data-in attribute, which CSS turns into a transition. */
+  target: HTMLElement;
+  /**
+   * Bottom inset of the viewport used for the trigger. "-30%" means: fire when the
+   * element's top has travelled 30% of the screen up from the bottom edge.
+   */
+  inset: string;
+  onShow?: () => void;
+}
+
 export function SkillsSection({ className = "" }: { className?: string }) {
-  const sectionRef = useRef<HTMLElement>(null);
   const ruleRef = useRef<HTMLDivElement>(null);
   const headingAnchorRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -156,11 +152,10 @@ export function SkillsSection({ className = "" }: { className?: string }) {
   const slotRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Flips to true once and never goes back, so the menu text intro plays a single time.
+  // Flips to true once and never goes back, so the menu intro plays a single time.
   const [triggerMenuIntro, setTriggerMenuIntro] = useState(false);
 
   useIsoLayoutEffect(() => {
-    const section = sectionRef.current;
     const rule = ruleRef.current;
     const headingAnchor = headingAnchorRef.current;
     const heading = headingRef.current;
@@ -168,84 +163,72 @@ export function SkillsSection({ className = "" }: { className?: string }) {
     const para = paraRef.current;
     const slot = slotRef.current;
     const panel = panelRef.current;
-    if (!section || !rule || !headingAnchor || !heading || !paraAnchor || !para || !slot || !panel) {
+    if (!rule || !headingAnchor || !heading || !paraAnchor || !para || !slot || !panel) {
       return;
     }
 
-    // Reduced motion: CSS already shows everything (see globals.css). Just let the menu text appear.
+    // Reduced motion: CSS shows everything immediately (see globals.css).
     if (prefersReduced()) {
       setTriggerMenuIntro(true);
       return;
     }
 
-    const reveals: Reveal[] = [
-      // Hairline divider draws in first: visually ties this section to the one above.
-      { anchor: rule, target: rule, start: 1.0, span: 0.3, last: -1 },
-      { anchor: headingAnchor, target: heading, start: 0.94, span: 0.3, last: -1 },
-      { anchor: paraAnchor, target: para, start: 0.92, span: 0.3, last: -1 },
-      { anchor: slot, target: panel, start: 0.97, span: 0.42, last: -1 },
+    if (typeof IntersectionObserver === "undefined") {
+      [rule, heading, para, panel].forEach(el => el.setAttribute("data-in", ""));
+      setTriggerMenuIntro(true);
+      return;
+    }
+
+    const items: WatchItem[] = [
+      { watch: rule, target: rule, inset: "-8%" },
+      { watch: headingAnchor, target: heading, inset: "-14%" },
+      { watch: paraAnchor, target: para, inset: "-12%" },
+      // The menu starts later (when it is clearly on screen) so its intro is actually seen.
+      { watch: slot, target: panel, inset: "-30%", onShow: () => setTriggerMenuIntro(true) },
     ];
-    const panelReveal = reveals[3];
-    let introFired = false;
 
-    const update = () => {
-      const vh = window.innerHeight;
-      for (const r of reveals) {
-        const top = r.anchor.getBoundingClientRect().top;
-        const p = easeOut(clamp01((vh * r.start - top) / (vh * r.span)));
-        // Skip tiny changes to avoid needless style recalculation, but always write the end states.
-        if (p !== r.last && (Math.abs(p - r.last) > 0.0008 || p === 0 || p === 1)) {
-          r.target.style.setProperty("--p", p.toFixed(4));
-          r.last = p;
-        }
-      }
-      // Menu row text plays the moment the panel starts entering (not after a delay).
-      if (!introFired && panelReveal.last > 0.06) {
-        introFired = true;
-        setTriggerMenuIntro(true);
-      }
-    };
+    const observers: IntersectionObserver[] = [];
 
-    // Set the correct state before the first paint (no flash, correct on reload / jump links).
-    update();
+    // PLAY: one observer per item (each has its own trigger line). No per-frame work at all.
+    items.forEach(item => {
+      const io = new IntersectionObserver(
+        entries => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              item.target.setAttribute("data-in", "");
+              item.onShow?.();
+            }
+          }
+        },
+        { rootMargin: `0px 0px ${item.inset} 0px`, threshold: 0 }
+      );
+      io.observe(item.watch);
+      observers.push(io);
+    });
 
-    // Run a rAF loop only while the section is near the viewport. Reading position every frame keeps
-    // us in lockstep with Lenis, with no dependency on window.__lenis existing.
-    let raf = 0;
-    let near = true;
-    const loop = () => {
-      update();
-      raf = near ? requestAnimationFrame(loop) : 0;
-    };
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        near = entry.isIntersecting;
-        if (near) {
-          if (!raf) raf = requestAnimationFrame(loop);
-        } else {
-          update(); // settle at the correct end state (0 if far below, 1 if far above)
+    // RESET: only once an element is completely below the viewport, so the reset can never be seen
+    // and the reveal replays next time it enters. Nothing happens when it leaves through the top.
+    const byWatch = new Map<Element, HTMLElement>(items.map(i => [i.watch, i.target]));
+    const resetIO = new IntersectionObserver(
+      entries => {
+        for (const entry of entries) {
+          const viewportH = entry.rootBounds?.height ?? window.innerHeight;
+          if (!entry.isIntersecting && entry.boundingClientRect.top > viewportH * 0.5) {
+            byWatch.get(entry.target)?.removeAttribute("data-in");
+          }
         }
       },
-      { rootMargin: "60% 0px 60% 0px" }
+      { rootMargin: "0px", threshold: 0 }
     );
-    io.observe(section);
+    items.forEach(i => resetIO.observe(i.watch));
+    observers.push(resetIO);
 
-    window.addEventListener("resize", update, { passive: true });
-
-    return () => {
-      io.disconnect();
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", update);
-    };
+    return () => observers.forEach(o => o.disconnect());
   }, []);
 
   return (
-    <section
-      id="skills"
-      ref={sectionRef}
-      className={`skills-section ${className}`}
-    >
-      {/* Hairline divider: draws in as the section arrives */}
+    <section id="skills" className={`skills-section ${className}`}>
+      {/* Hairline divider: draws in as the section arrives, linking it to the section above */}
       <div ref={ruleRef} className="skills-rule" aria-hidden="true" />
 
       <div className="skills-layout">
@@ -274,17 +257,9 @@ export function SkillsSection({ className = "" }: { className?: string }) {
           </div>
         </div>
 
-        {/* ── RIGHT: static slot (measured) + animated panel ── */}
+        {/* ── RIGHT: static slot (observed) + animated panel ── */}
         <div ref={slotRef} className="skills-right-slot">
-          <div
-            ref={panelRef}
-            className="skills-right-panel"
-            style={{
-              // Vertical page scrolling stays native over the menu.
-              touchAction: "pan-y",
-              WebkitTapHighlightColor: "transparent",
-            }}
-          >
+          <div ref={panelRef} className="skills-right-panel">
             <FlowingMenu
               items={SKILL_ITEMS}
               speed={60}
