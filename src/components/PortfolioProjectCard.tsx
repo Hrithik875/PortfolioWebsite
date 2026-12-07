@@ -6,6 +6,7 @@ import { m } from "framer-motion";
 import { ArrowUpRight, CheckCircle2, ShieldCheck, Terminal, Layers } from "lucide-react";
 import { Project, Lens } from "@/types/portfolio";
 import { LENS_DETAILS } from "@/data/portfolio-data";
+import RollText from "@/components/RollText";
 
 interface ProjectCardProps {
   project: Project;
@@ -108,9 +109,9 @@ export function PortfolioProjectCard({ project, index }: ProjectCardProps) {
 
         <Link
           href={project.links?.caseStudyHref || `/work#${project.id}`}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--text-primary)] hover:opacity-75 transition-opacity ml-auto"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--text-primary)] ml-auto"
         >
-          <span>Examine dossier</span>
+          <span><RollText>Examine dossier</RollText></span>
           <ArrowUpRight size={14} />
         </Link>
       </div>

@@ -11,6 +11,7 @@ import {
   Tooltip,
 } from "recharts";
 import { SlidersHorizontal, RotateCcw, Zap, Sparkles, CheckCircle2 } from "lucide-react";
+import RollText from "@/components/RollText";
 
 // ── Signal config ─────────────────────────────────────────────────────────────
 const SIGNAL_CONFIG: Record<
@@ -336,17 +337,17 @@ export default function WhatIfEditor() {
             type="button"
             suppressHydrationWarning
             onClick={handleReset}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[color:var(--border)] bg-[color:var(--background)] hover:bg-[color:var(--surface)] transition-colors active:scale-95 text-[color:var(--text-primary)]"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[color:var(--border)] bg-[color:var(--background)] text-[color:var(--text-primary)]"
           >
-            <RotateCcw size={12} /> Reset to Baseline
+            <RotateCcw size={12} /> <RollText>Reset to Baseline</RollText>
           </button>
           <button
             type="button"
             suppressHydrationWarning
             onClick={() => setIsOpen(!isOpen)}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold border border-[color:var(--border)] bg-[color:var(--text-primary)] text-[color:var(--background)] hover:opacity-90 transition-opacity active:scale-95"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold border border-[color:var(--border)] bg-[color:var(--text-primary)] text-[color:var(--background)]"
           >
-            {isOpen ? "Hide Sliders" : "Adjust Requirements"}
+            <RollText>{isOpen ? "Hide Sliders" : "Adjust Requirements"}</RollText>
           </button>
         </div>
       </div>

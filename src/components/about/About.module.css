@@ -217,11 +217,10 @@
   font-weight: 600;
   font-size: clamp(0.8rem, 1.14vw, 1.7rem);   /* reference: cap height 16px => 21.8px @1918 */
   line-height: 1.2;
+  --rt-lh: 1.2;
   letter-spacing: 0;
   color: rgba(var(--about-fg, 240, 240, 240), 0.86);   /* reference INFO is #cfcfcf on #f0f0f0 text */
-  transition: color 0.2s ease;
 }
-.info:hover { color: rgb(var(--about-fg, 240, 240, 240)); }
 
 @media (max-width: 1023px) {
   .root { height: auto; padding-bottom: 30vw; }   /* small breathing room before the next section (the old 80vh only made room for the image's parallax drift) */

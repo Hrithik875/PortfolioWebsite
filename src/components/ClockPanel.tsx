@@ -39,6 +39,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { whenFontsReady } from "@/lib/fonts-ready";
+import RollText from "@/components/RollText";
 
 type Theme = "dark" | "light";
 
@@ -966,7 +967,7 @@ export default function ClockPanel({
         aria-pressed={soundOn}
         onClick={toggleSound}
       >
-        <span>SOUND:</span>
+        <span><RollText>SOUND:</RollText></span>
         <Wave on={soundOn} />
       </button>
     </div>
@@ -979,7 +980,7 @@ const CSS = `
 .rc-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .rc-lbls{position:absolute;inset:0;pointer-events:none;font-weight:700;letter-spacing:.3px;line-height:1}
 .rc-lbl{position:absolute;left:0;top:0;opacity:0;white-space:nowrap;pointer-events:none;will-change:transform,opacity;backface-visibility:hidden;font-variant-numeric:tabular-nums}
-.rc-ui{font-size:14.8px;line-height:20px;font-weight:500;text-transform:uppercase;letter-spacing:0;white-space:nowrap}
+.rc-ui{font-size:14.8px;line-height:20px;--rt-lh:20px;font-weight:500;text-transform:uppercase;letter-spacing:0;white-space:nowrap}
 .rc-city{position:absolute;bottom:41px;left:41px;pointer-events:none}
 .rc-time{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:.06em;font-family:var(--font-sans-stack);font-weight:600;letter-spacing:0;line-height:1;white-space:nowrap;pointer-events:none}
 .rc-min{display:flex;align-items:center;gap:.06em;color:${RED_HEX}}

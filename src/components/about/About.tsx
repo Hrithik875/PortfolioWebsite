@@ -6,6 +6,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { about, T } from "@/lib/aboutContent";
 import { buildWords, groupByLine } from "@/lib/splitWords";
+import RollText from "@/components/RollText";
 import s from "./About.module.css";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
@@ -395,7 +396,7 @@ export function About() {
 
         <div ref={textBlock} className={s.textBlock}>
           <p ref={paraRef} className={s.paragraph}>{about.paragraph}</p>
-          <a href={about.info.href} className={s.info}>{about.info.label}</a>
+          <a href={about.info.href} className={s.info}><RollText>{about.info.label}</RollText></a>
         </div>
       </div>
 

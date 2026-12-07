@@ -23,6 +23,7 @@ import { Logo } from "@/components/Logo";
 import { m, animate, useMotionValue, Variants } from "framer-motion";
 import { useTheme, useThemeSwitch } from "./ThemeProvider";
 import { useIntro } from "@/context/IntroContext";
+import RollText from "@/components/RollText";
 
 /* ════════════════════════════════════════════════════════════════════════════
    LIQUID GLASS NAVBAR  (look + behaviour modelled on the "liquid glass switcher")
@@ -317,8 +318,8 @@ const GLASS_CSS = `
 
 /* Link text. The label reserves the BOLD width so switching the active item never
    changes the width of the link row (that used to interrupt the highlighter slide). */
-.lg-link{color:var(--text-primary);color:color-mix(in srgb,var(--text-primary) 82%,transparent);transition:color .25s ease}
-.lg-link:hover,.lg-link-active{color:var(--text-primary)}
+.lg-link{color:var(--text-primary);color:color-mix(in srgb,var(--text-primary) 82%,transparent)}
+.lg-link-active{color:var(--text-primary)}
 .lg-link-active{font-weight:700}
 .lg-label{display:inline-flex;flex-direction:column;align-items:center;transform:translateY(0.06em)}
 .lg-label::after{content:attr(data-label);font-weight:700;height:0;overflow:hidden;visibility:hidden;pointer-events:none;user-select:none}
@@ -484,7 +485,7 @@ const menuItemStyle = (open: boolean, i: number): React.CSSProperties => {
 };
 
 const menuRowClass =
-  "lg-noink flex flex-row-reverse items-center gap-4 py-2.5 px-4 rounded-full text-[15px] tracking-tight whitespace-nowrap text-[color:var(--text-primary)] transition-opacity";
+  "lg-noink flex flex-row-reverse items-center gap-4 py-2.5 px-4 rounded-full text-[15px] tracking-tight whitespace-nowrap text-[color:var(--text-primary)]";
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -1443,7 +1444,7 @@ export function Navbar() {
   const rightVariants = reveal(0.46);
 
   const actionBase =
-    "flex items-center gap-1.5 rounded-full px-4 pt-[9.5px] pb-[6.5px] text-[13px] font-bold leading-none whitespace-nowrap active:scale-95 transition-[opacity,border-color,transform] duration-200";
+    "flex items-center gap-1.5 rounded-full px-4 pt-[9.5px] pb-[6.5px] text-[13px] font-bold leading-none whitespace-nowrap";
 
   const curve = glassTheme === "dark" ? GLASS.curveDark : GLASS.curveLight;
   const mainBackdrop = refract && tiles ? chainBackdrop("lg-main") : fallbackBackdrop(glassTheme);
@@ -1550,7 +1551,7 @@ export function Navbar() {
             className="relative z-10 flex h-full items-center justify-between gap-2 pl-4 pr-2.5"
             style={{ opacity: glassReady ? 1 : 0, transition: GLASS_FADE }}
           >
-            <Link href="/" className="relative z-10 flex items-center gap-2 min-w-0 active:scale-95 transition-transform">
+            <Link href="/" className="relative z-10 flex items-center gap-2 min-w-0">
               <Logo className="w-7 h-7 shrink-0" priority />
               <span
                 className="font-bold text-lg tracking-tighter truncate text-[color:var(--text-primary)]"
@@ -1567,7 +1568,7 @@ export function Navbar() {
                   aria-pressed={clockOpen}
                   onClick={toggleClock}
                   tabIndex={menuOpen ? -1 : 0}
-                  className="w-9 h-9 flex items-center justify-center rounded-full text-[color:var(--text-primary)] active:scale-90"
+                  className="w-9 h-9 flex items-center justify-center rounded-full text-[color:var(--text-primary)]"
                   style={{
                     backgroundColor: clockOpen
                       ? "color-mix(in srgb, var(--text-primary) 10%, transparent)"
@@ -1745,7 +1746,7 @@ export function Navbar() {
             <Link
               href="/"
               tabIndex={expanded ? 0 : -1}
-              className="flex items-center gap-2.5 active:scale-95 transition-transform"
+              className="flex items-center gap-2.5"
             >
               <div className="w-9 h-9 flex items-center justify-center">
                 <Logo className="w-8 h-8" priority />
@@ -1798,8 +1799,8 @@ export function Navbar() {
                     isActive ? "lg-link-active" : "lg-link"
                   }`}
                 >
-                  <span className="lg-label" data-label={link.name}>
-                    {link.name}
+                  <span className="lg-label [--rt-lh:1.42857]" data-label={link.name}>
+                    <RollText>{link.name}</RollText>
                   </span>
                 </Link>
               );
@@ -1822,17 +1823,17 @@ export function Navbar() {
             <Link
               href="/resume"
               tabIndex={expanded ? 0 : -1}
-              className={`lg-noink ${actionBase} border border-[color:var(--border)] bg-[color:var(--text-primary)] text-[color:var(--background)] hover:opacity-90`}
+              className={`lg-noink ${actionBase} border border-[color:var(--border)] bg-[color:var(--text-primary)] text-[color:var(--background)]`}
             >
-              <span>Resume</span>
+              <span className="[--rt-lh:1]"><RollText>Resume</RollText></span>
               <ArrowUpRight size={14} />
             </Link>
             <Link
               href="/contact"
               tabIndex={expanded ? 0 : -1}
-              className={`lg-noink ${actionBase} border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text-primary)] hover:border-[color:var(--text-primary)]`}
+              className={`lg-noink ${actionBase} border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text-primary)]`}
             >
-              <span>Contact</span>
+              <span className="[--rt-lh:1]"><RollText>Contact</RollText></span>
             </Link>
           </m.div>
         </div>
@@ -1899,14 +1900,14 @@ export function Navbar() {
                     href={link.href}
                     tabIndex={menuOpen ? 0 : -1}
                     onClick={(e) => handleNavClick(e, link.href)}
-                    className={`lg-noink flex flex-row-reverse items-center gap-4 py-2 px-4 rounded-full text-3xl sm:text-3xl font-bold tracking-tight whitespace-nowrap text-[color:var(--text-primary)] transition-opacity ${
+                    className={`lg-noink flex flex-row-reverse items-center gap-4 py-2 px-4 rounded-full text-3xl sm:text-3xl font-bold tracking-tight whitespace-nowrap ${
                       isActive
-                        ? "bg-[color:var(--text-primary)]/10 border border-[color:var(--border)] shadow-sm"
-                        : "opacity-85 hover:opacity-100"
+                        ? "text-[#d20c0c] bg-[color:var(--text-primary)]/10 border border-[color:var(--border)] shadow-sm"
+                        : "text-[color:var(--text-primary)] opacity-85"
                     }`}
                   >
                     <Icon size={22} strokeWidth={2} className="shrink-0" />
-                    <span>{link.name}</span>
+                    <span><RollText>{link.name}</RollText></span>
                   </Link>
                 </div>
               );
@@ -1920,10 +1921,14 @@ export function Navbar() {
                 href="/resume"
                 tabIndex={menuOpen ? 0 : -1}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className={`${menuRowClass} font-medium opacity-85 hover:opacity-100 active:opacity-60`}
+                className={`${menuRowClass} font-medium ${
+                  pathname === "/resume" || pathname.startsWith("/resume/")
+                    ? "!text-[#d20c0c]"
+                    : "opacity-85"
+                }`}
               >
                 <FileText size={20} strokeWidth={1.8} className="shrink-0" />
-                <span>Resume</span>
+                <span><RollText>Resume</RollText></span>
               </Link>
             </div>
             <div style={menuItemStyle(menuOpen, navLinks.length + 1)}>
@@ -1931,10 +1936,14 @@ export function Navbar() {
                 href="/contact"
                 tabIndex={menuOpen ? 0 : -1}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className={`${menuRowClass} font-medium opacity-85 hover:opacity-100 active:opacity-60`}
+                className={`${menuRowClass} font-medium ${
+                  pathname === "/contact" || pathname.startsWith("/contact/")
+                    ? "!text-[#d20c0c]"
+                    : "opacity-85"
+                }`}
               >
                 <Mail size={20} strokeWidth={1.8} className="shrink-0" />
-                <span>Contact</span>
+                <span><RollText>Contact</RollText></span>
               </Link>
             </div>
           </div>
@@ -1947,10 +1956,10 @@ export function Navbar() {
                 suppressHydrationWarning
                 tabIndex={menuOpen ? 0 : -1}
                 onClick={toggleTheme}
-                className={`${menuRowClass} font-medium opacity-85 hover:opacity-100 active:opacity-60`}
+                className={`${menuRowClass} font-medium opacity-85`}
               >
                 <ThemeToggleIcon isDark={isDarkNow} size={20} />
-                <span>{isDarkNow ? "Light mode" : "Dark mode"}</span>
+                <span><RollText>{isDarkNow ? "Light mode" : "Dark mode"}</RollText></span>
               </button>
             </div>
           </div>

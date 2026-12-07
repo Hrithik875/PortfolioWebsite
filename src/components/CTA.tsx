@@ -7,10 +7,11 @@ import { ArrowRight, Mail, ArrowUpRight } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { cn } from '@/lib/utils';
 import { PROFILE } from '@/data/portfolio-data';
+import RollText from '@/components/RollText';
 
 // --- Magnetic Component ---
 const Magnetic = ({ children }: { children: React.ReactNode }) => {
-    return <m.div whileHover={{ scale: 1.05 }}>{children}</m.div>;
+    return <div>{children}</div>;
 };
 
 // --- DottedSurface Component ---
@@ -250,12 +251,12 @@ export function ReadyToArchitect({ ctaOpacity }: ReadyToArchitectProps) {
                             <a
                                 href={`mailto:${PROFILE.email}`}
                                 className={cn(
-                                    "px-8 py-4 text-sm md:text-base font-bold rounded-full flex items-center gap-2.5 shadow-xl active:scale-95",
-                                    "bg-black text-white hover:bg-zinc-800 [html[data-theme='light']_&]:bg-white [html[data-theme='light']_&]:text-black [html[data-theme='light']_&]:hover:bg-zinc-200"
+                                    "px-8 py-4 text-sm md:text-base font-bold rounded-full flex items-center gap-2.5 shadow-xl",
+                                    "bg-black text-white [html[data-theme='light']_&]:bg-white [html[data-theme='light']_&]:text-black"
                                 )}
                             >
                                 <Mail size={18} />
-                                <span>Get in Touch</span>
+                                <span><RollText>Get in Touch</RollText></span>
                             </a>
                         </Magnetic>
 
@@ -263,11 +264,11 @@ export function ReadyToArchitect({ ctaOpacity }: ReadyToArchitectProps) {
                             <Link
                                 href="/resume"
                                 className={cn(
-                                    "px-8 py-4 text-sm md:text-base font-bold rounded-full border flex items-center gap-2 active:scale-95",
-                                    "border-black/20 text-black hover:bg-black/5 [html[data-theme='light']_&]:border-white/20 [html[data-theme='light']_&]:text-white [html[data-theme='light']_&]:hover:bg-white/10"
+                                    "px-8 py-4 text-sm md:text-base font-bold rounded-full border flex items-center gap-2",
+                                    "border-black/20 text-black [html[data-theme='light']_&]:border-white/20 [html[data-theme='light']_&]:text-white"
                                 )}
                             >
-                                <span>View Resume</span>
+                                <span><RollText>View Resume</RollText></span>
                                 <ArrowUpRight size={18} />
                             </Link>
                         </Magnetic>
