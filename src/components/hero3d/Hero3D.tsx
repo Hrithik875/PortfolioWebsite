@@ -1,9 +1,10 @@
 'use client';
-import { Component, ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Component, ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Canvas } from '@react-three/fiber';
 import gsap from 'gsap';
 import { CustomEase } from 'gsap/CustomEase';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import NeonReveal, { type NeonRevealHandle } from '@/components/NeonReveal';
 import Avatar from './Avatar';
 import s from './hero3d.module.css';
 
@@ -30,6 +31,8 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 export default function Hero3D({ start = true }: { start?: boolean }) {
   const section = useRef<HTMLElement>(null);
   const pin = useRef<HTMLDivElement>(null);
+  const neonWrap = useRef<HTMLDivElement>(null);
+  const neonRef = useRef<NeonRevealHandle>(null);
   const layer = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLDivElement>(null);
   const bg = useRef('rgb(0, 0, 0)');
@@ -40,6 +43,26 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
   const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const title1Ref = useRef<HTMLSpanElement>(null);
   const title2Ref = useRef<HTMLSpanElement>(null);
+
+  const currentTheme = useSyncExternalStore(
+    (onStoreChange) => {
+      const observer = new MutationObserver(onStoreChange);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      });
+      return () => observer.disconnect();
+    },
+    () => document.documentElement.getAttribute('data-theme') || 'dark',
+    () => 'dark'
+  );
+  const isLight = currentTheme === 'light';
+
+  useEffect(() => {
+    if (start) {
+      neonRef.current?.replay();
+    }
+  }, [start]);
 
   useEffect(() => {
     if (!arrived) return;
@@ -75,17 +98,26 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
   }, []);
 
   useLayoutEffect(() => {
+    if (!section.current || !pin.current) return;
+
     const render = (p: number) => {
+      if (!layer.current || !cover.current || !pin.current) return;
       progress.current = p;
       setDone(p >= 0.995);
-      layer.current!.style.opacity = String(1 - range(p, 0.44, 0.56));
-      layer.current!.style.visibility = p < 0.56 ? 'visible' : 'hidden';
+      const layerOpacity = String(1 - range(p, 0.44, 0.56));
+      const layerVis = p < 0.56 ? 'visible' : 'hidden';
+      layer.current.style.opacity = layerOpacity;
+      layer.current.style.visibility = layerVis;
+      if (neonWrap.current) {
+        neonWrap.current.style.opacity = layerOpacity;
+        neonWrap.current.style.visibility = layerVis;
+      }
       // safety cover in the page colour once the lens fills the screen
-      cover.current!.style.opacity = String(ease(range(p, 0.88, 0.92)));
+      cover.current.style.opacity = String(ease(range(p, 0.88, 0.92)));
       // open up the next section, which is waiting underneath
       const out = ease(range(p, 0.93, 1));
-      pin.current!.style.opacity = String(1 - out);
-      pin.current!.style.visibility = out === 1 ? 'hidden' : 'visible';
+      pin.current.style.opacity = String(1 - out);
+      pin.current.style.visibility = out === 1 ? 'hidden' : 'visible';
     };
 
     const ctx = gsap.context(() => {
@@ -113,9 +145,29 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
     return () => ctx.revert();
   }, []);
 
+  const handleMissClick = useCallback(() => {
+    neonWrap.current?.querySelector<HTMLElement>('div')?.click();
+  }, []);
+
   return (
     <section ref={section} className={s.hero}>
       <div ref={pin} className={s.pin}>
+        <div ref={neonWrap} className={s.neon}>
+          <NeonReveal
+            ref={neonRef}
+            trigger="manual"
+            direction="right"
+            revealDuration={2600}
+            glow={0.8}
+            mirrored
+            hum={0.8}
+            flicker={0.75}
+            cornerBlur={1}
+            dpr={1}
+            paused={!start || !onScreen || done}
+            backgroundColor={isLight ? '#ffffff' : '#000000'}
+          />
+        </div>
         <div ref={layer} className={s.layer}>
           <h1 className={s.title} aria-label="hey there! I’m Hrithik M">
             <span ref={title1Ref} className={`${s.titleLine} ${s.titleLine1}`} aria-hidden="true">
@@ -134,14 +186,14 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
             </span>
           </h1>
         </div>
-        <div className={s.stage}>
+        <div className={s.stage} data-hero-stage>
           <ModelBoundary>
           <Canvas frameloop={onScreen && !done ? 'always' : 'never'} dpr={touch ? [1, 1.25] : [1, 1.5]} camera={{ fov: 25 }}>
             <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
             <directionalLight position={[2, 3, 4]} intensity={1.8} />
             <directionalLight position={[-3, 2, -3]} intensity={1.2} />
             <Suspense fallback={null}>
-              <Avatar start={start} progress={progress} onArrive={() => setArrived(true)} layer={layer} bg={bg} />
+              <Avatar start={start} progress={progress} onArrive={() => setArrived(true)} layer={layer} bg={bg} onMissClick={handleMissClick} />
             </Suspense>
           </Canvas>
           </ModelBoundary>

@@ -19,6 +19,8 @@ const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 type Props = {
   start: boolean; progress: MutableRefObject<number>; onArrive: () => void;
   layer: MutableRefObject<HTMLDivElement | null>; bg: MutableRefObject<string>;
+  onMissClick?: () => void;
+  outro?: boolean; model?: string; // outro: glasses already on, arms down
 };
 
 // lens: two glare stripes pass, the second one leaves the page colour behind it
@@ -84,8 +86,8 @@ function turn(node: THREE.Object3D, pitch: number, yaw: number) {
   node.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent));
 }
 
-export default function Avatar({ start, progress, onArrive, layer, bg }: Props) {
-  const { scene, animations } = useGLTF(MODEL);
+export default function Avatar({ start, progress, onArrive, layer, bg, onMissClick, outro = false, model = MODEL }: Props) {
+  const { scene, animations } = useGLTF(model);
   const { camera, gl, size } = useThree();
   const group = useRef<THREE.Group>(null);
 
@@ -148,7 +150,7 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
     scene.userData.heroLens ??= (() => {
       const lensMat = new THREE.ShaderMaterial({
         vertexShader: lensVertex, fragmentShader: lensFragment, side: THREE.DoubleSide,
-        uniforms: { uBg: { value: new THREE.Vector3() }, uA: { value: 0.3 }, uB: { value: -0.6 } },
+        uniforms: { uBg: { value: new THREE.Vector3() }, uA: { value: -0.6 }, uB: { value: -0.6 } },
       });
       const geo = lensShape();
       glasses.children.filter((c) => c.name === 'HeroLens').forEach((c) => glasses.remove(c));
@@ -203,7 +205,7 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
   }, [scene, animations]);
 
   const st = useRef({
-    time: 0, arrived: false, waved: false, current: 'idle', weights: { idle: 1 } as Record<string, number>, angryUntil: 0,
+    time: outro ? 10 : 0, arrived: outro, waved: outro, current: 'idle', weights: { idle: 1 } as Record<string, number>, angryUntil: 0,
     clock: 0, dragging: false, spin: 0,
     mouse: new THREE.Vector2(), look: new THREE.Vector2(), zoomIn: 0,
   });
@@ -225,26 +227,59 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
 
   useEffect(() => {
     const el = gl.domElement, ray = new THREE.Raycaster(), s = st.current;
+    const stage = el.closest<HTMLElement>('[data-hero-stage]');
     let x = 0, y = 0, lastX = 0, moved = 0;
+    let missStart: { x: number; y: number } | null = null;
+
+    const hitsModel = (clientX: number, clientY: number) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      ray.setFromCamera(
+        new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1),
+        camera
+      );
+      return ray.intersectObject(scene, true).length > 0;
+    };
+
     const down = (e: PointerEvent) => {
+      if (!s.arrived || s.zoomIn > 0.03 || !hitsModel(e.clientX, e.clientY)) {
+        missStart = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      missStart = null;
       s.dragging = true; x = lastX = e.clientX; y = e.clientY; moved = 0;
+      if (stage && e.pointerType === 'mouse') stage.style.cursor = 'grabbing';
     };
     const move = (e: PointerEvent) => {
       // cursor follow is for real mice only
-      if (e.pointerType === 'mouse') s.mouse.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      if (e.pointerType === 'mouse') {
+        s.mouse.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+        if (!s.dragging && stage) {
+          const over = s.arrived && s.zoomIn <= 0.03 && hitsModel(e.clientX, e.clientY);
+          stage.style.pointerEvents = over ? 'auto' : 'none';
+          stage.style.cursor = over ? 'grab' : '';
+        }
+      }
       if (!s.dragging) return;
       moved = Math.max(moved, Math.hypot(e.clientX - x, e.clientY - y));
       if (s.zoomIn <= 0.005) s.spin += (e.clientX - lastX) * 0.01;
       lastX = e.clientX;
     };
     const up = (e: PointerEvent) => {
+      if (missStart) {
+        const dist = Math.hypot(e.clientX - missStart.x, e.clientY - missStart.y);
+        missStart = null;
+        if (e.type !== 'pointercancel' && dist <= 6) onMissClick?.();
+      }
       if (!s.dragging) return;
       s.dragging = false;
+      if (stage && e.pointerType === 'mouse') {
+        const over = s.arrived && s.zoomIn <= 0.03 && hitsModel(e.clientX, e.clientY);
+        stage.style.pointerEvents = over ? 'auto' : 'none';
+        stage.style.cursor = over ? 'grab' : '';
+      }
       if (e.type === 'pointercancel' || moved > 6 || !s.arrived || busy() || s.zoomIn > 0.03) return;
-      const r = el.getBoundingClientRect();
-      ray.setFromCamera(new THREE.Vector2(
-        ((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-      if (!ray.intersectObject(scene, true).length) return;
+      if (!hitsModel(e.clientX, e.clientY)) return;
       playOnce('hit');
     };
     el.addEventListener('pointerdown', down);
@@ -257,7 +292,7 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
     };
-  }, [clips, camera, gl, scene]);
+  }, [clips, camera, gl, scene, onMissClick]);
 
   useFrame((_, rawDelta) => {
     const s = st.current, g = group.current!, dt = Math.min(rawDelta, 0.05);
@@ -356,11 +391,11 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
     const u = rig.lensMat.uniforms;
     const rgb = bg.current.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
     u.uBg.value.set(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
-    u.uA.value = lerp(0.3, 1.5, clamp((s.zoomIn - 0.46) / 0.14, 0, 1)); // glare 1
+    u.uA.value = lerp(-0.6, 1.5, clamp((s.zoomIn - 0.36) / 0.24, 0, 1)); // glare 1
     u.uB.value = lerp(-0.6, 1.7, clamp((s.zoomIn - 0.58) / 0.15, 0, 1)); // glare 2 + colour change
 
     // the hand carries the frame, then lets go
-    const grip = engage * (1 - smoothstep(s.zoomIn, 0.32, 0.4));
+    const grip = (outro ? 0 : engage) * (1 - smoothstep(s.zoomIn, 0.32, 0.4));
     if (grip > 0) {
       const corner = at.clone().add(V([base.halfWidth, 0, 0]).applyQuaternion(bodyQ));
       const offset = V(REST_GRIP, unit).lerp(V(WRIST, unit), engage).applyQuaternion(bodyQ);

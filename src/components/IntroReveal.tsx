@@ -583,7 +583,10 @@ export function IntroReveal({ introOnly = false }: { introOnly?: boolean } = {})
 
       {/* Hero View: revealed by the preloader, then remains as the top hero section */}
       {introOnly ? (
-        <div className="container w-full max-w-none m-0" />
+        <div
+          className="container w-full max-w-none m-0"
+          style={{ backgroundColor: "var(--background)" }}
+        />
       ) : (
         <div className="container w-full max-w-none m-0">
         <div className="hero-img">

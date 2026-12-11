@@ -1,0 +1,242 @@
+'use client';
+import { Suspense, useEffect, useMemo, useRef, useState, MutableRefObject } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Newsreader } from 'next/font/google';
+import gsap from 'gsap';
+import * as THREE from 'three';
+import Avatar from './Avatar';
+import { T } from '@/lib/aboutContent';
+import s from './gallery.module.css';
+
+const serif = Newsreader({ subsets: ['latin'], style: 'italic', weight: '400' });
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+
+// add src: '/projects/x.jpg' (about 7:5) to replace a placeholder
+const PROJECTS: { color: string; src?: string }[] = [
+  { color: '#b3164a' }, { color: '#4f9d2f' }, { color: '#c4521d' }, { color: '#5b6fc4' },
+  { color: '#6b21a8' }, { color: '#1d4ed8' }, { color: '#6b7280' }, { color: '#0f766e' },
+];
+// [text, italic] runs, one entry per line
+const LINES: [string, boolean][][] = [
+  [['Each project is a chance', false]],
+  [['to ', false], ['learn', true], [', ', false], ['experiment', true], [' and', false]],
+  [['push my limits.', false]],
+];
+const TEXT_Y = { desktop: 0.55, phone: 0.72 }; // 1 = top of screen, 0 = middle
+
+function projectTexture(color: string, i: number, src?: string) {
+  if (src) {
+    const t = new THREE.TextureLoader().load(src);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  const c = document.createElement('canvas');
+  c.width = 560; c.height = 400;
+  const x = c.getContext('2d')!;
+  x.fillStyle = color; x.fillRect(0, 0, 560, 400);
+  x.fillStyle = '#c9ced6'; x.fillRect(90, 300, 380, 16);
+  x.fillStyle = '#111'; x.fillRect(125, 80, 310, 215);
+  x.fillStyle = color; x.fillRect(137, 92, 286, 190);
+  x.fillStyle = '#fff'; x.font = '600 40px sans-serif'; x.textAlign = 'center';
+  x.fillText(`Project ${i + 1}`, 280, 200);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** drawn at the exact on-screen pixel size, so nothing gets resampled */
+function lineTexture(runs: [string, boolean][], px: number, sans: string) {
+  const c = document.createElement('canvas');
+  const x = c.getContext('2d')!;
+  const font = (it: boolean) => (it ? `italic 400 ${px}px ${serif.style.fontFamily}` : `400 ${px}px ${sans}`);
+  const widths = runs.map(([text, it]) => ((x.font = font(it)), x.measureText(text).width));
+  c.width = Math.ceil(widths.reduce((a, b) => a + b, 0) + px);
+  c.height = Math.ceil(px * 1.5);
+  x.fillStyle = '#fff';
+  let at = px / 2;
+  runs.forEach(([text, it], i) => { x.font = font(it); x.fillText(text, at, px * 1.05); at += widths[i]; });
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  return { map, w: c.width, h: c.height };
+}
+
+type SceneProps = { p: MutableRefObject<number>; fg: MutableRefObject<string>; sans: string };
+
+function Ring({ p }: { p: MutableRefObject<number> }) {
+  const meshes = useRef<(THREE.Mesh | null)[]>([]);
+  const { geo, maps } = useMemo(() => {
+    const geo = new THREE.PlaneGeometry(1, 5 / 7, 20, 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, -0.3 * pos.getX(i) ** 2); // curved panel
+    return { geo, maps: PROJECTS.map((pr, i) => projectTexture(pr.color, i, pr.src)) };
+  }, []);
+
+  useFrame(({ camera, size }) => {
+    const cam = camera as THREE.PerspectiveCamera;
+    const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    const asp = size.width / size.height, dist = cam.position.z, tall = asp < 1;
+    const u = Math.min((dist * tan) / 0.775, (dist * tan * asp) / (tall ? 0.43 : 0.65));
+    const rz = 1.3 * u, rx = Math.max(0.72 * dist * tan * asp, 0.65 * u);
+    const width = (tall ? 0.92 : 0.4) * (dist - rz) * tan * asp;
+    // straight runs along the bottom, long enough to start and end fully off-screen
+    const reach = (dist - rz) * tan * asp + width * 0.65;
+    const run = reach / (1.6 * rx); // phase spent on a run: shorter = faster than the orbit
+    const lap = Math.PI * 2, gap = lap / PROJECTS.length;
+    const k = clamp((p.current - 0.14) / 0.83, 0, 1);
+    const spin = lerp(-run, lap + run + gap * (PROJECTS.length - 1), k);
+    meshes.current.forEach((m, i) => {
+      if (!m) return;
+      const u = spin - i * gap;
+      m.visible = k > 0 && u > -run && u < lap + run;
+      let a = u, x = Math.sin(u) * rx, turn = u;
+      if (u < 0 || u > lap) {
+        const side = u < 0 ? -1 : 1;
+        const d = clamp((u < 0 ? -u : u - lap) / run, 0, 1);
+        // matches the orbit's speed where they join, fastest at the screen edge
+        x = side * (rx * run * d + (reach - rx * run) * d * d);
+        turn = side * run * d * (1 - d) ** 2;
+        a = 0;
+      }
+      const z = Math.cos(a) * rz;
+      const sy = -0.2 - 0.5 * Math.cos(a); // front low, back high
+      m.position.set(x, cam.position.y + sy * (dist - z) * tan, z);
+      m.rotation.y = turn;
+      m.scale.setScalar(width);
+    });
+  });
+
+  return (
+    <>
+      {maps.map((map, i) => (
+        <mesh key={i} ref={(m) => { meshes.current[i] = m; }} geometry={geo} visible={false}>
+          <meshBasicMaterial map={map} side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** lives in 3D so it sits in front of the back panels but behind the model */
+function Words({ p, fg, sans }: SceneProps) {
+  const refs = useRef<(THREE.Mesh | null)[]>([]);
+  const size = useThree((st) => st.size);
+  const dpr = useThree((st) => st.viewport.dpr);
+  const tall = size.width < size.height;
+  const px = Math.round((tall ? 0.067 : 0.0345) * size.width * dpr);
+  const lines = useMemo(() => LINES.map((runs) => lineTexture(runs, px, sans)), [px, sans]);
+  useEffect(() => () => lines.forEach((l) => l.map.dispose()), [lines]);
+
+  useFrame(({ camera }) => {
+    const cam = camera as THREE.PerspectiveCamera;
+    const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    const asp = size.width / size.height, dist = cam.position.z;
+    const z = -0.45 * Math.min((dist * tan) / 0.775, (dist * tan * asp) / (tall ? 0.43 : 0.65));
+    const unit = (2 * (dist - z) * tan) / (size.height * dpr); // world size of one screen pixel
+    const top = cam.position.y + (tall ? TEXT_Y.phone : TEXT_Y.desktop) * (dist - z) * tan;
+    // same as the About headline: line by line, linear, scrubbed
+    const t = clamp((p.current - 0.37) / 0.13, 0, 1) * (1 + T.lineStagger * (LINES.length - 1));
+    const out = 1 - smoothstep(p.current, 0.74, 0.82);
+    refs.current.forEach((m, i) => {
+      if (!m) return;
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.opacity = clamp(t - i * T.lineStagger, 0, 1) * out;
+      mat.color.set(fg.current);
+      m.visible = mat.opacity > 0.01;
+      m.position.set(0, top - i * px * 1.28 * unit, z);
+      m.scale.set(lines[i].w * unit, lines[i].h * unit, 1);
+    });
+  });
+
+  return (
+    <>
+      {lines.map((l, i) => (
+        <mesh key={`${px}-${i}`} ref={(m) => { refs.current[i] = m; }} visible={false}>
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial map={l.map} transparent depthWrite={false} toneMapped={false} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** compiles the shaders as soon as the model arrives, not on the first scroll into view */
+function Warmup() {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => { gl.compile(scene, camera); }, [gl, scene, camera]);
+  return null;
+}
+
+export default function ProjectGallery() {
+  const root = useRef<HTMLElement>(null);
+  const cover = useRef<HTMLDivElement>(null);
+  const p = useRef(0);
+  const avatar = useRef(0.92);
+  const bg = useRef('rgb(0, 0, 0)');
+  const fg = useRef('rgb(240, 240, 240)');
+  const noLayer = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [sans, setSans] = useState('');
+
+  useEffect(() => {
+    const el = root.current!;
+    const read = () => {
+      const c = getComputedStyle(el);
+      bg.current = c.backgroundColor; fg.current = c.color;
+    };
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(document.documentElement, { attributes: true });
+    const family = getComputedStyle(el).fontFamily;
+    Promise.all([
+      document.fonts.load(`400 48px ${family}`),
+      document.fonts.load(`italic 400 48px ${serif.style.fontFamily}`),
+    ]).finally(() => setSans(family));
+    const view = new IntersectionObserver(([e]) => setVisible(e.isIntersecting));
+    view.observe(el);
+
+    // Progress is read from the live layout on every tick. No cached trigger positions,
+    // so it can't go stale while other sections are still loading and you keep scrolling.
+    const follow = window.matchMedia('(pointer: coarse)').matches ? 14 : 6;
+    let now = -1;
+    const tick = (_time: number, delta: number) => {
+      const r = el.getBoundingClientRect();
+      const stage = el.firstElementChild as HTMLElement;
+      const target = clamp(-r.top / (r.height - stage.offsetHeight || 1), 0, 1);
+      const onScreen = r.top < window.innerHeight && r.bottom > 0;
+      const next = onScreen && now >= 0 ? THREE.MathUtils.damp(now, target, follow, delta / 1000) : target;
+      if (Math.abs(next - now) < 0.00001) return;
+      now = next;
+      p.current = now;
+      avatar.current = lerp(0.92, 0.34, clamp(now / 0.18, 0, 1)); // the zoom, in reverse
+      cover.current!.style.opacity = String(1 - clamp(now / 0.03, 0, 1));
+    };
+    gsap.ticker.add(tick);
+    return () => { gsap.ticker.remove(tick); mo.disconnect(); view.disconnect(); };
+  }, []);
+
+  return (
+    <section ref={root} className={s.root} data-gallery>
+      <div className={s.sticky}>
+        <h2 className={s.srOnly}>Each project is a chance to learn, experiment and push my limits.</h2>
+          <Canvas className={s.canvas} frameloop={visible ? 'always' : 'never'} dpr={[1, 2]} camera={{ fov: 25 }}>
+            <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
+            <directionalLight position={[2, 3, 4]} intensity={1.8} />
+            <directionalLight position={[-3, 2, -3]} intensity={1.2} />
+            <Suspense fallback={null}>
+              {/* ?gallery = a second, independent copy of the model */}
+              <Avatar start outro model="/models/avatar-web.glb?gallery" progress={avatar}
+                onArrive={() => {}} layer={noLayer} bg={bg} />
+              <Warmup />
+            </Suspense>
+            <Suspense fallback={null}>
+              <Ring p={p} />
+              {sans && <Words p={p} fg={fg} sans={sans} />}
+            </Suspense>
+          </Canvas>
+        <div ref={cover} className={s.cover} />
+      </div>
+    </section>
+  );
+}

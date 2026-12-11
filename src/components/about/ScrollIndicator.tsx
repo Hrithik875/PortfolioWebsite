@@ -43,9 +43,12 @@ export function ScrollIndicator() {
               ? (T.counter.from * Math.max(y, 0)) / (a || 1)
               : gsap.utils.clamp(T.counter.from, T.counter.to, gsap.utils.mapRange(a, b, T.counter.from, T.counter.to, y))
           );
-          if (n === last) return;            // only touch the DOM when the number actually changes
-          last = n;
-          el.textContent = `(${n})`;
+          const g = document.querySelector<HTMLElement>("[data-gallery]");
+          const gp = g ? gsap.utils.clamp(0, 1, -g.getBoundingClientRect().top / (g.offsetHeight - window.innerHeight)) : 0;
+          const shown = n + Math.round(gp * 26);
+          if (shown === last) return;            // only touch the DOM when the number actually changes
+          last = shown;
+          el.textContent = `(${shown})`;
         },
       });
     };
