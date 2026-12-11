@@ -15,7 +15,7 @@ import "./IntroReveal.css";
 
 const emptySubscribe = () => () => {};
 
-export function IntroReveal() {
+export function IntroReveal({ introOnly = false }: { introOnly?: boolean } = {}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const halftoneRef = useRef<HalftoneRevealHandle>(null);
@@ -458,8 +458,10 @@ export function IntroReveal() {
               duration: 1,
             },
             6
-          )
-          .to(
+          );
+
+        if (!introOnly) {
+          tl.to(
             // [".container .card", ".container .hero-shapes-wrapper"],
             [".container .card"],
             {
@@ -474,38 +476,39 @@ export function IntroReveal() {
             },
             6.25
           )
-          // Phase 1: "Hey there!" entrance animation (starts after dots bloom begins on fully displayed card)
-          .to(
-            ".container .card-title-1 .char span",
-            {
-              y: "0%",
-              duration: 0.65,
-              stagger: 0.04,
-            },
-            7.3
-          )
-          // Phase 2: "Hey there!" reverse animation (after clear reading pause)
-          .to(
-            ".container .card-title-1 .char span",
-            {
-              y: "100%",
-              duration: 0.5,
-              stagger: 0.03,
-            },
-            8.9
-          )
-          // Phase 3: "I'm Hrithik" entrance animation
-          .to(
-            ".container .card-title-2 .char span",
-            {
-              y: "0%",
-              duration: 0.7,
-              stagger: 0.04,
-            },
-            9.5
-          )
-          // Hold settle buffer so final text is fully settled before timeline completes
-          .set({}, {}, 11.0);
+            // Phase 1: "Hey there!" entrance animation (starts after dots bloom begins on fully displayed card)
+            .to(
+              ".container .card-title-1 .char span",
+              {
+                y: "0%",
+                duration: 0.65,
+                stagger: 0.04,
+              },
+              7.3
+            )
+            // Phase 2: "Hey there!" reverse animation (after clear reading pause)
+            .to(
+              ".container .card-title-1 .char span",
+              {
+                y: "100%",
+                duration: 0.5,
+                stagger: 0.03,
+              },
+              8.9
+            )
+            // Phase 3: "I'm Hrithik" entrance animation
+            .to(
+              ".container .card-title-2 .char span",
+              {
+                y: "0%",
+                duration: 0.7,
+                stagger: 0.04,
+              },
+              9.5
+            )
+            // Hold settle buffer so final text is fully settled before timeline completes
+            .set({}, {}, 11.0);
+        }
       }, containerRef);
     };
 
@@ -522,7 +525,7 @@ export function IntroReveal() {
         gsapCtx.revert();
       }
     };
-  }, [introDone, shouldRunIntro, setIntroDone, isFinished]);
+  }, [introDone, shouldRunIntro, setIntroDone, isFinished, introOnly]);
 
   // Revert persistent .card-title-2 SplitText only when the component unmounts
   useEffect(() => {
@@ -543,6 +546,10 @@ export function IntroReveal() {
       window.scrollTo({ top: window.innerHeight, behavior: "smooth" });
     }
   };
+
+  if (introOnly && isFinished) {
+    return null;
+  }
 
   return (
     <div
@@ -575,7 +582,10 @@ export function IntroReveal() {
       )}
 
       {/* Hero View: revealed by the preloader, then remains as the top hero section */}
-      <div className="container w-full max-w-none m-0">
+      {introOnly ? (
+        <div className="container w-full max-w-none m-0" />
+      ) : (
+        <div className="container w-full max-w-none m-0">
         <div className="hero-img">
           {/* <div className="hero-shapes-wrapper"><IntroHeroSvg /></div> */}
           <NeonReveal
@@ -628,6 +638,7 @@ export function IntroReveal() {
           </button>
         </footer>
       </div>
+      )}
     </div>
   );
 }

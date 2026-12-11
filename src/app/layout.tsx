@@ -108,7 +108,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body suppressHydrationWarning className="relative antialiased min-h-screen flex flex-col bg-transparent text-[color:var(--text-primary)] overflow-x-hidden">
+      <body suppressHydrationWarning className="relative antialiased min-h-screen flex flex-col bg-transparent text-[color:var(--text-primary)] overflow-x-clip">
         <FontGate />
         <PreventZoom />
         <ThemeProvider>
