@@ -9,20 +9,25 @@ interface Props {
 interface State {
   hasError: boolean;
   message: string;
+  stack: string;
 }
 
 export class ErrorBoundary extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, message: "" };
+    this.state = { hasError: false, message: "", stack: "" };
   }
 
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, message: error?.message || "Unknown error" };
+    return {
+      hasError: true,
+      message: error?.message || "Unknown error",
+      stack: error?.stack || "",
+    };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error("[ErrorBoundary] Caught error:", error, info.componentStack);
+    console.error("[ErrorBoundary] Caught error:", error?.message, error?.stack, info.componentStack);
   }
 
   render() {
@@ -36,9 +41,13 @@ export class ErrorBoundary extends React.Component<Props, State> {
             <h1 className="text-2xl font-black tracking-tight text-[color:var(--text-primary)] mb-2">
               Something went wrong
             </h1>
-            <p className="text-sm text-[color:var(--text-secondary)] font-medium mb-8 leading-relaxed">
+            <p className="text-sm text-[color:var(--text-secondary)] font-medium mb-4 leading-relaxed">
               An unexpected error occurred. Reloading the page usually fixes it.
             </p>
+            <pre className="w-full max-w-md max-h-60 overflow-auto text-left text-xs p-3 mb-6 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text-primary)] whitespace-pre-wrap break-words">
+              {this.state.message}
+              {this.state.stack ? `\n\n${this.state.stack}` : ""}
+            </pre>
             <button
               onClick={() => window.location.reload()}
               className="px-6 py-3 rounded-full bg-[color:var(--text-primary)] text-[color:var(--background)] font-bold text-sm"

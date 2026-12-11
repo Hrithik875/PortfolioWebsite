@@ -1,5 +1,5 @@
 'use client';
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Component, ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import gsap from 'gsap';
 import { CustomEase } from 'gsap/CustomEase';
@@ -9,9 +9,18 @@ import s from './hero3d.module.css';
 
 gsap.registerPlugin(CustomEase, ScrollTrigger);
 CustomEase.create('hop', '.8, 0, .3, 1');
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 const LINE_1 = 'hey there!';
 const LINE_2 = 'I’m Hrithik M';
+
+/** if WebGL or the model fails, drop only the model; the page keeps working */
+class ModelBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: Error) { console.error('Hero3D model failed:', error); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 const SCROLL_SCREENS = 3.5; // how long the hero stays pinned (also see Hero3DLoader)
 const range = (p: number, a: number, b: number) => gsap.utils.clamp(0, 1, (p - a) / (b - a));
@@ -27,6 +36,8 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
   const progress = useRef(0);
   const [arrived, setArrived] = useState(false);
   const [onScreen, setOnScreen] = useState(true);
+  const [done, setDone] = useState(false); // scrolled past: stop rendering
+  const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const title1Ref = useRef<HTMLSpanElement>(null);
   const title2Ref = useRef<HTMLSpanElement>(null);
 
@@ -66,8 +77,9 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
   useLayoutEffect(() => {
     const render = (p: number) => {
       progress.current = p;
-      bg.current = getComputedStyle(pin.current!).backgroundColor;
+      setDone(p >= 0.995);
       layer.current!.style.opacity = String(1 - range(p, 0.44, 0.56));
+      layer.current!.style.visibility = p < 0.56 ? 'visible' : 'hidden';
       // safety cover in the page colour once the lens fills the screen
       cover.current!.style.opacity = String(ease(range(p, 0.88, 0.92)));
       // open up the next section, which is waiting underneath
@@ -87,13 +99,14 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
           pin: pin.current,
           start: 'top top',
           end: () => `+=${window.innerHeight * SCROLL_SCREENS}`,
-          scrub: 0.5,
+          scrub: touch ? true : 0.5, // no lag behind the finger
           anticipatePin: 1,
           invalidateOnRefresh: true,
           refreshPriority: 1, // measured before the triggers further down the page
         },
       });
     });
+    bg.current = getComputedStyle(pin.current!).backgroundColor;
     render(0);
     ScrollTrigger.sort();
     ScrollTrigger.refresh();
@@ -122,7 +135,8 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
           </h1>
         </div>
         <div className={s.stage}>
-          <Canvas frameloop={onScreen ? 'always' : 'never'} dpr={[1, 1.5]} camera={{ fov: 25 }}>
+          <ModelBoundary>
+          <Canvas frameloop={onScreen && !done ? 'always' : 'never'} dpr={touch ? [1, 1.25] : [1, 1.5]} camera={{ fov: 25 }}>
             <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
             <directionalLight position={[2, 3, 4]} intensity={1.8} />
             <directionalLight position={[-3, 2, -3]} intensity={1.2} />
@@ -130,6 +144,7 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
               <Avatar start={start} progress={progress} onArrive={() => setArrived(true)} layer={layer} bg={bg} />
             </Suspense>
           </Canvas>
+          </ModelBoundary>
         </div>
         <div ref={cover} className={s.cover} />
       </div>

@@ -276,3 +276,7 @@
   .imageFixed { position: absolute; top: 0; height: 100%; }
   .imageWrap { transform: none; top: 12vh; }
 }
+/* Hero3D: the background never moves, so it needs no giant GPU layer */
+.root[data-hero3d] .bg { will-change: auto; height: 100%; }
+/* desktop only: keeps the fixed portrait inside the section */
+@media (min-width: 1024px) { .root[data-hero3d] { clip-path: inset(0); } }
