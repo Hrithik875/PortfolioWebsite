@@ -5,7 +5,6 @@ import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 
 const MODEL = '/models/avatar-web.glb';
-const SPIN_RETURN_AFTER = 2.5; // seconds
 const BLINK_EVERY = 4;         // seconds
 const ANGRY_FOR = 2.6;         // seconds of angry after the hit
 const HAND = 'Left';           // hand holding the glasses ('Right' waves in a typical clip)
@@ -205,7 +204,7 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
 
   const st = useRef({
     time: 0, arrived: false, waved: false, current: 'idle', weights: { idle: 1 } as Record<string, number>, angryUntil: 0,
-    clock: 0, released: -99, dragging: false, spin: 0,
+    clock: 0, dragging: false, spin: 0,
     mouse: new THREE.Vector2(), look: new THREE.Vector2(), zoomIn: 0,
   });
 
@@ -231,15 +230,16 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
       s.dragging = true; x = lastX = e.clientX; y = e.clientY; moved = 0;
     };
     const move = (e: PointerEvent) => {
-      s.mouse.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      // cursor follow is for real mice only
+      if (e.pointerType === 'mouse') s.mouse.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
       if (!s.dragging) return;
       moved = Math.max(moved, Math.hypot(e.clientX - x, e.clientY - y));
-      s.spin += (e.clientX - lastX) * 0.01;
+      if (s.zoomIn <= 0.005) s.spin += (e.clientX - lastX) * 0.01;
       lastX = e.clientX;
     };
     const up = (e: PointerEvent) => {
       if (!s.dragging) return;
-      s.dragging = false; s.released = s.clock;
+      s.dragging = false;
       if (e.type === 'pointercancel' || moved > 6 || !s.arrived || busy() || s.zoomIn > 0.03) return;
       const r = el.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(
@@ -274,16 +274,17 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
     if (start && t > 1.6 && !s.arrived) { s.arrived = true; onArrive(); }
     if (start && t > 2.3 && !s.waved) { s.waved = true; playOnce('wave'); }
 
-    // spin and return
-    if (!s.dragging && s.clock - s.released > SPIN_RETURN_AFTER) {
-      s.spin = damp(s.spin, Math.round(s.spin / (Math.PI * 2)) * Math.PI * 2, 3, dt);
+    // stays where it was dragged; once scrolling starts it faces front the SHORT way round
+    if (progress.current > 0.005) {
+      s.spin -= Math.round(s.spin / (Math.PI * 2)) * Math.PI * 2; // drop full turns (looks identical)
+      s.spin = damp(s.spin, 0, 8, dt);
     }
 
     // scroll: glasses on (0.04-0.34), then zoom (0.40-0.70). Already smoothed by ScrollTrigger
     s.zoomIn = progress.current;
     const wear = smoothstep(s.zoomIn, 0.04, 0.34);
     const zoom = (() => { const z = clamp((s.zoomIn - 0.34) / 0.56, 0, 1); return (z + z * z * (3 - 2 * z)) / 2; })();
-    g.rotation.y = s.spin * (1 - smoothstep(s.zoomIn, 0.01, 0.1));
+    g.rotation.y = s.spin * (1 - smoothstep(s.zoomIn, 0.005, 0.1));
 
     // hit -> angry -> idle (wave -> idle)
     const playing = clips[s.current];
@@ -329,7 +330,7 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
     g.updateMatrixWorld(true);
     turn(rig.head, bow + s.look.y * 0.12, s.look.x * 0.25);
     rig.head.updateMatrixWorld(true);
-    rig.eyes.forEach((e) => turn(e, s.look.y * 0.15, s.look.x * 0.22));
+    if (s.mouse.lengthSq() > 0) rig.eyes.forEach((e) => turn(e, s.look.y * 0.15, s.look.x * 0.22));
 
     // glasses: in the hanging hand (below the screen), carried to the face on scroll
     const { glasses: gl3, base, unit } = rig;
@@ -398,7 +399,8 @@ export default function Avatar({ start, progress, onArrive, layer, bg }: Props) 
       tx = x - lens.x * k; ty = y - lens.y * k;
       cam.setViewOffset(W, H, -tx / k, -ty / k, W / k, H / k);
     } else cam.updateProjectionMatrix();
-    if (layer.current) layer.current.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    // never blow up the (by then hidden) text layer: huge scaled layers exhaust phone GPU memory
+    if (layer.current && s.zoomIn < 0.57) layer.current.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
   });
 
   return (

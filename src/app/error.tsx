@@ -11,7 +11,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("[GlobalError]", error);
+    console.error("[GlobalError]", error?.message, error?.stack, error);
   }, [error]);
 
   const router = useRouter();
@@ -25,9 +25,13 @@ export default function GlobalError({
         <h1 className="text-2xl font-black tracking-tight text-[color:var(--text-primary)] mb-2">
           Something went wrong
         </h1>
-        <p className="text-sm text-[color:var(--text-secondary)] font-medium mb-8 leading-relaxed">
+        <p className="text-sm text-[color:var(--text-secondary)] font-medium mb-4 leading-relaxed">
           An unexpected error occurred on this page.
         </p>
+        <pre className="w-full max-w-md max-h-60 overflow-auto text-left text-xs p-3 mb-6 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text-primary)] whitespace-pre-wrap break-words">
+          {error?.message}
+          {error?.stack ? `\n\n${error.stack}` : ""}
+        </pre>
         <div className="flex items-center gap-3">
           <button
             onClick={() => reset()}

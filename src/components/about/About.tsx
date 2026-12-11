@@ -311,10 +311,29 @@ export function About() {
       // 5 ─ PARAGRAPH (+ INFO on desktop)
       //     Mobile: only the paragraph fades in (opacity only, no blur), after the last headline line is clear.
       //     Desktop: paragraph + INFO as one block, blur + opacity, independent trigger in page flow.
+      let mobileSeq: gsap.core.Timeline | null = null;
       const buildParagraph = () => {
+        mobileSeq?.revert();                          // only ever exists on small screens
+        mobileSeq = null;
         blockTl?.scrollTrigger?.kill(true);
         blockTl?.kill();
+        blockTl = null;
         const mobile = isMobile();
+        if (mobile) {
+          // paragraph, then INFO, then portrait: starts where the headline ends, no overlaps
+          const from = () =>
+            USE_HERO_3D ? rootTop() + 0.12 * vh() : headTl?.scrollTrigger?.end ?? rootTop();
+          gsap.set(block, { clearProps: "opacity,filter" });
+          gsap.set(paraEl, { clearProps: "filter" });
+          const tl = gsap.timeline({
+            scrollTrigger: { start: from, end: () => from() + 0.5 * vh(), scrub: scrubT, invalidateOnRefresh: true },
+          });
+          tl.fromTo(paraEl, { opacity: 0 }, { opacity: 1, ease: "none", duration: 1 }, 0)
+            .fromTo(block.querySelector("a"), { opacity: 0 }, { opacity: 1, ease: "none", duration: 0.5 }, 1)
+            .fromTo(wrapEl, { opacity: 0 }, { opacity: 1, ease: "none", duration: 1.2 }, 1.6);
+          mobileSeq = tl;
+          return;
+        }
         const st: ScrollTrigger.Vars = USE_HERO_3D
           ? {
               start: () => rootTop() + 0.05 * vh(),
@@ -322,63 +341,23 @@ export function About() {
               scrub: scrubT,
               invalidateOnRefresh: true,
             }
-          : mobile
-            ? {
-                start: () => (headTl?.scrollTrigger ? headTl.scrollTrigger.end - 5 : "top 60%"),
-                end: () => (headTl?.scrollTrigger ? headTl.scrollTrigger.end + 0.25 * vh() : "top 30%"),
-                scrub: scrubT,
-                invalidateOnRefresh: true,
-              }
-            : { trigger: block, start: "top 92%", end: "top 62%", scrub: scrubT };
+          : { trigger: block, start: "top 92%", end: "top 62%", scrub: scrubT };
         // clear whatever a previous build (other breakpoint) left behind on either target
         gsap.set([block, paraEl], { clearProps: "opacity,filter" });
         delete block.dataset.reveal;
         delete paraEl.dataset.reveal;
-        const target = mobile ? paraEl : block;
+        const target = block;
         const tl = gsap.timeline({ scrollTrigger: st });
         tl.fromTo(target, { opacity: 0 }, { opacity: 1, ease: "none", duration: 1 }, 0);
-        if (!mobile) {
-          tl.fromTo(target, { filter: blur(T.paraBlur) }, { filter: blur(0), ease: stepEase, duration: 1 }, 0);
-        }
+        tl.fromTo(target, { filter: blur(T.paraBlur) }, { filter: blur(0), ease: stepEase, duration: 1 }, 0);
         tl.eventCallback("onUpdate", () => setReveal(target, tl.progress()));
         setReveal(target, 0);
         blockTl = tl;
       };
 
-      // 6 ─ PORTRAIT (mobile only): no parallax, no blur. It sits in the normal page flow and simply
-      //     fades in AFTER the paragraph has finished revealing (and never before it scrolls into view).
-      //     It is a short time-based fade that is merely *triggered* by scroll, so nothing is recalculated
-      //     per scroll frame and the fade can't stutter along with the scroll. Scrolling back up reverses it.
-      let imgTw: gsap.core.Tween | null = null;
-      const buildImage = () => {
-        imgTw?.scrollTrigger?.kill();
-        imgTw?.kill();
-        imgTw = null;
-        if (!isMobile()) return;                      // desktop owns the portrait wrapper
-        const stage = rail.current!;                  // in-flow container, never transformed -> stable trigger
-        imgTw = gsap.fromTo(
-          wrapEl,
-          { opacity: 0 },
-          {
-            opacity: 1, duration: 0.7, ease: "power1.out",
-            scrollTrigger: {
-              trigger: stage,
-              start: () => {
-                const stageTop = stage.getBoundingClientRect().top + window.scrollY;
-                const afterText = blockTl?.scrollTrigger ? blockTl.scrollTrigger.end : 0;
-                return Math.max(afterText, stageTop - 0.95 * vh());
-              },
-              toggleActions: "play none none reverse",
-              invalidateOnRefresh: true,
-            },
-          }
-        );
-      };
-
       const buildAll = () => {
         buildHeadline();
         buildParagraph();
-        buildImage();
       };
       buildAll();
 
@@ -406,8 +385,7 @@ export function About() {
         headTl?.kill();
         blockTl?.scrollTrigger?.kill(true);
         blockTl?.kill();
-        imgTw?.scrollTrigger?.kill();
-        imgTw?.kill();
+        mobileSeq?.revert();
         delete head.dataset.reveal;
         delete block.dataset.reveal;
         delete paraEl.dataset.reveal;
@@ -424,7 +402,7 @@ export function About() {
   } as CSSProperties;
 
   return (
-    <section ref={root} id="about" data-counter className={s.root} style={USE_HERO_3D ? { ...cssVars, clipPath: "inset(0)" } : cssVars}>
+    <section ref={root} id="about" data-counter className={s.root} data-hero3d={USE_HERO_3D || undefined} style={cssVars}>
       {/* background + blurred feather that slides over the hero */}
       <div ref={bg} className={s.bg} aria-hidden="true">
         {!USE_HERO_3D && (
@@ -467,11 +445,11 @@ export function About() {
           </div>
           <div ref={midRef} className={`${s.imageClip} ${s.blurMid}`} aria-hidden="true">
             {/* blurred copies don't need full resolution: small, low-quality file = less decode + GPU memory */}
-            <Image src={about.image.src} alt="" fill loading="eager" quality={40}
+            <Image src={about.image.src} alt="" fill loading="lazy" quality={40}
                    sizes="(max-width: 1023px) 40vw, 24vw" className={s.image} />
           </div>
           <div ref={heavyRef} className={`${s.imageClip} ${s.blurHeavy}`} aria-hidden="true">
-            <Image src={about.image.src} alt="" fill loading="eager" quality={40}
+            <Image src={about.image.src} alt="" fill loading="lazy" quality={40}
                    sizes="(max-width: 1023px) 40vw, 24vw" className={s.image} />
           </div>
         </div>
