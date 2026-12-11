@@ -1,0 +1,6 @@
+.root { position: relative; z-index: 12; height: 700svh; background: rgb(var(--about-rgb, 10, 10, 10));
+  color: rgb(var(--about-fg, 240, 240, 240)); font-family: var(--font-sans-stack); }
+.sticky { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.canvas { pointer-events: none; }
+.cover { position: absolute; inset: 0; background: rgb(var(--about-rgb, 10, 10, 10)); pointer-events: none; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -4,6 +4,7 @@ import React, { useRef, useEffect } from "react";
 import { IntroReveal } from "@/components/IntroReveal";
 import { Hero3DLoader } from "@/components/hero3d/Hero3DLoader";
 import { About } from "@/components/about/About";
+import GalleryLoader from "@/components/hero3d/GalleryLoader";
 
 const USE_HERO_3D = process.env.NEXT_PUBLIC_HERO_3D === "true";
 import { ScrollIndicator } from "@/components/about/ScrollIndicator";
@@ -86,6 +87,7 @@ export default function HomePage() {
 
       {/* ── About section (full viewport width scroll-scrubbed replica) ─ */}
       <About />
+      <GalleryLoader />
 
       {/* Skills — flows naturally below About, same background, no overlap panel */}
       <div className="w-full pb-20 lg:pb-0">
