@@ -2,7 +2,10 @@
 
 import React, { useRef, useEffect } from "react";
 import { IntroReveal } from "@/components/IntroReveal";
+import { Hero3DLoader } from "@/components/hero3d/Hero3DLoader";
 import { About } from "@/components/about/About";
+
+const USE_HERO_3D = process.env.NEXT_PUBLIC_HERO_3D === "true";
 import { ScrollIndicator } from "@/components/about/ScrollIndicator";
 import { SkillsSection } from "@/components/skills/SkillsSection";
 
@@ -63,16 +66,23 @@ export default function HomePage() {
 
   return (
     <div
-      className="w-full relative min-h-screen flex flex-col items-stretch overflow-x-hidden pt-0"
+      className="w-full relative min-h-screen flex flex-col items-stretch overflow-x-clip pt-0"
       ref={containerRef}
     >
       {/* Fixed scroll chrome: counter + progress rail */}
       <ScrollIndicator />
 
-      {/* Hero Section: pristine IntroReveal with SVG rings */}
-      <div className="w-full">
-        <IntroReveal />
-      </div>
+      {/* Hero Section: switch between 3D Hero and existing IntroReveal with NEXT_PUBLIC_HERO_3D=true */}
+      {USE_HERO_3D ? (
+        <>
+          <IntroReveal introOnly />
+          <Hero3DLoader />
+        </>
+      ) : (
+        <div className="w-full">
+          <IntroReveal />
+        </div>
+      )}
 
       {/* ── About section (full viewport width scroll-scrubbed replica) ─ */}
       <About />

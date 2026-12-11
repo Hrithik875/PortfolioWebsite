@@ -11,6 +11,8 @@ import s from "./About.module.css";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
+const USE_HERO_3D = process.env.NEXT_PUBLIC_HERO_3D === "true";
+
 // Mobile browsers resize the viewport (height only) every time the URL bar hides/shows while
 // scrolling. Without this, every one of those resizes triggers a full refresh that recomputes all
 // start/end/y values mid-scroll → the portrait "jumps up and down". Ignore height-only resizes.
@@ -99,19 +101,24 @@ export function About() {
       // page-y of the About section's top edge (= hero height). The root itself is never transformed.
       const rootTop = () => rootEl.getBoundingClientRect().top + window.scrollY;
 
-      // 1 ─ BACKGROUND COVER. The hero is untouched and scrolls at page speed. This layer starts
-      //     one feather-height below the viewport (so nothing shows at scroll 0) and rises at
-      //     (1 + coverSpeed)× page speed until the hero is gone, so it slides OVER the hero.
-      gsap.fromTo(
-        bgEl,
-        { y: () => featherPx() },
-        {
-          y: () => featherPx() - T.coverSpeed * rootTop(),
-          ease: "none",
-          force3D: true,   // stay on a GPU layer for the whole tween (no 3D→2D switch / re-raster at the end)
-          scrollTrigger: { start: 0, end: () => rootTop(), scrub: true, invalidateOnRefresh: true },
-        }
-      );
+      // 1 ─ BACKGROUND COVER.
+      //     With the legacy 100svh hero, About starts one feather-height below the viewport and slides
+      //     up over the hero. With Hero3D (margin-bottom: -100svh, fades out to reveal About underneath),
+      //     About is already in place at y = 0.
+      if (!USE_HERO_3D) {
+        gsap.fromTo(
+          bgEl,
+          { y: () => featherPx() },
+          {
+            y: () => featherPx() - T.coverSpeed * rootTop(),
+            ease: "none",
+            force3D: true,   // stay on a GPU layer for the whole tween (no 3D→2D switch / re-raster at the end)
+            scrollTrigger: { start: 0, end: () => rootTop(), scrub: true, invalidateOnRefresh: true },
+          }
+        );
+      } else {
+        gsap.set(bgEl, { y: 0 });
+      }
 
       // Portrait reveal: sharp → (mid blur) → (heavy blur) cross-fade + page-colour fade.
       //   b = blur level 1 → 0 (eased), v = veil 0.65 → 0 (linear)
@@ -135,7 +142,11 @@ export function About() {
         wrapEl.style.setProperty("--blur-heavy", `${heavyPx.toFixed(1)}px`);
         wrapEl.style.setProperty("--blur-mid", `${(heavyPx * MID).toFixed(1)}px`);
         const rv = { p: 0 };
-        const apply = () => paintImage(1 - ease(rv.p), T.imageVeilFrom * (1 - rv.p));
+        const apply = () => {
+          paintImage(1 - ease(rv.p), T.imageVeilFrom * (1 - rv.p));
+          // Hero3D: the portrait starts fully invisible, so the text is seen first
+          if (USE_HERO_3D) wrapEl.style.opacity = (gsap.parseEase("sine.inOut")(clamp01(rv.p / 0.6)) * (1 - T.imageVeilFrom * (1 - rv.p))).toFixed(3);
+        };
         apply();
         gsap.to(rv, { p: 1, ease: "none", onUpdate: apply, scrollTrigger: st });
         return () => {
@@ -158,13 +169,18 @@ export function About() {
         //       0 → entry     : (1 + coverSpeed)×  rides in together with the About cover
         //       entry → +settle: eases down (smoothstep) to T.imageSpeed
         //       after         : constant T.imageSpeed  (text moves at 1×, so the portrait is always slower)
-        const endScroll = () => rootTop() + rootEl.offsetHeight - (T.nextOverlapVh / 100) * vh();
+        const endScroll = () => rootTop() + rootEl.offsetHeight - (USE_HERO_3D ? 0 : (T.nextOverlapVh / 100) * vh());
         const measure = () => {
           const V = vh();
+          if (USE_HERO_3D) {
+            // one constant, slower-than-text speed; the next section slides over it at the end
+            const S = rootEl.offsetHeight;
+            return { y0: 0.08 * V, S, Y: 0.2 * S, dist: (d: number) => 0.2 * d };
+          }
           const v0 = 1 + T.coverSpeed;
           const s1 = (T.imageEntryVh / 100) * V;
           const dl = Math.max(1, (T.imageSettleVh / 100) * V);
-          const y0 = V + featherPx();                          // starts exactly where the bg starts
+          const y0 = V + featherPx();
           const S = Math.max(endScroll(), s1 + dl + 1);
 
           // The portrait travels completely off the top of the viewport by the time About ends.
@@ -194,7 +210,7 @@ export function About() {
         ScrollTrigger.addEventListener("refreshInit", onRefreshInit);
         const travelEase = (u: number) => geo.dist(u * geo.S) / geo.Y;
         const railEl = rail.current!;
-        const syncRail = (self: ScrollTrigger) => { railEl.style.visibility = self.progress >= 1 ? "hidden" : "visible"; };
+        const syncRail = (self: ScrollTrigger) => { if (!USE_HERO_3D) railEl.style.visibility = self.progress >= 1 ? "hidden" : "visible"; };
         gsap.fromTo(
           wrapEl,
           { y: () => geo.y0 },
@@ -203,17 +219,43 @@ export function About() {
             ease: travelEase,
             force3D: true,
             scrollTrigger: {
-              start: 0, end: () => geo.S, scrub: scrubI, invalidateOnRefresh: true,
+              start: USE_HERO_3D ? () => rootTop() : 0,
+              end: () => (USE_HERO_3D ? rootTop() + geo.S : geo.S),
+              scrub: scrubI,
+              invalidateOnRefresh: true,
               onUpdate: syncRail, onRefresh: syncRail,
             },
           }
         );
 
+        // Hero3D: fade the portrait out before the next section reaches it
+        if (USE_HERO_3D) {
+          const nextTop = () => {
+            const next = rootEl.nextElementSibling;
+            return next
+              ? next.getBoundingClientRect().top + window.scrollY
+              : rootTop() + rootEl.offsetHeight - (T.nextOverlapVh / 100) * vh();
+          };
+          gsap.fromTo(railEl, { autoAlpha: 1 }, {
+            autoAlpha: 0, ease: "none", immediateRender: false,
+            scrollTrigger: {
+              start: () => nextTop() - 1.3 * vh(),
+              end: () => nextTop() - 0.75 * vh(),
+              scrub: scrubT, invalidateOnRefresh: true,
+            },
+          });
+        }
+
         // 3 ─ PORTRAIT REVEAL (blur clears late: power3.in)
         const blurMax = gsap.utils.clamp(18, 64, (T.imageBlur * window.innerWidth) / 1920);
         const undoReveal = revealImage(
-          "power3.in",
-          { start: () => 0.05 * vh(), end: () => 1.75 * vh(), scrub: scrubT, invalidateOnRefresh: true },
+          USE_HERO_3D ? "power1.out" : "power3.in",
+          {
+            start: () => (USE_HERO_3D ? rootTop() + 0.12 * vh() : 0.05 * vh()),
+            end: () => (USE_HERO_3D ? rootTop() + 0.55 * vh() : 1.75 * vh()),
+            scrub: scrubT,
+            invalidateOnRefresh: true,
+          },
           blurMax
         );
 
@@ -238,13 +280,20 @@ export function About() {
         headTl?.kill();
         const mobile = isMobile();
         const tl = gsap.timeline({
-          scrollTrigger: {
-            trigger: head,
-            start: mobile ? "top 85%" : "top 60%",
-            end: mobile ? "top 30%" : "top 18%",
-            scrub: scrubT,
-            invalidateOnRefresh: true,
-          },
+          scrollTrigger: USE_HERO_3D
+            ? {
+                start: () => rootTop() - 0.18 * vh(),
+                end: () => rootTop() + 0.12 * vh(),
+                scrub: scrubT,
+                invalidateOnRefresh: true,
+              }
+            : {
+                trigger: head,
+                start: mobile ? "top 85%" : "top 60%",
+                end: mobile ? "top 30%" : "top 18%",
+                scrub: scrubT,
+                invalidateOnRefresh: true,
+              },
         });
         groupByLine(wordEls).forEach((line, i) => {
           const at = i * T.lineStagger;
@@ -266,14 +315,21 @@ export function About() {
         blockTl?.scrollTrigger?.kill(true);
         blockTl?.kill();
         const mobile = isMobile();
-        const st: ScrollTrigger.Vars = mobile
+        const st: ScrollTrigger.Vars = USE_HERO_3D
           ? {
-              start: () => (headTl?.scrollTrigger ? headTl.scrollTrigger.end - 5 : "top 60%"),
-              end: () => (headTl?.scrollTrigger ? headTl.scrollTrigger.end + 0.25 * vh() : "top 30%"),
+              start: () => rootTop() + 0.05 * vh(),
+              end: () => rootTop() + 0.35 * vh(),
               scrub: scrubT,
               invalidateOnRefresh: true,
             }
-          : { trigger: block, start: "top 92%", end: "top 62%", scrub: scrubT };
+          : mobile
+            ? {
+                start: () => (headTl?.scrollTrigger ? headTl.scrollTrigger.end - 5 : "top 60%"),
+                end: () => (headTl?.scrollTrigger ? headTl.scrollTrigger.end + 0.25 * vh() : "top 30%"),
+                scrub: scrubT,
+                invalidateOnRefresh: true,
+              }
+            : { trigger: block, start: "top 92%", end: "top 62%", scrub: scrubT };
         // clear whatever a previous build (other breakpoint) left behind on either target
         gsap.set([block, paraEl], { clearProps: "opacity,filter" });
         delete block.dataset.reveal;
@@ -368,15 +424,17 @@ export function About() {
   } as CSSProperties;
 
   return (
-    <section ref={root} id="about" data-counter className={s.root} style={cssVars}>
+    <section ref={root} id="about" data-counter className={s.root} style={USE_HERO_3D ? { ...cssVars, clipPath: "inset(0)" } : cssVars}>
       {/* background + blurred feather that slides over the hero */}
       <div ref={bg} className={s.bg} aria-hidden="true">
-        <div className={s.feather}>
-          <div className={`${s.featherBlur} ${s.fb1}`} />
-          <div className={`${s.featherBlur} ${s.fb2}`} />
-          <div className={`${s.featherBlur} ${s.fb3}`} />
-          <div className={s.featherTint} />
-        </div>
+        {!USE_HERO_3D && (
+          <div className={s.feather}>
+            <div className={`${s.featherBlur} ${s.fb1}`} />
+            <div className={`${s.featherBlur} ${s.fb2}`} />
+            <div className={`${s.featherBlur} ${s.fb3}`} />
+            <div className={s.featherTint} />
+          </div>
+        )}
       </div>
 
       <div className={s.content}>
