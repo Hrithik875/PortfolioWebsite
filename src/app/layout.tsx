@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "lenis/dist/lenis.css";
-import { Instrument_Serif, Inter_Tight, Public_Sans, Spectral } from "next/font/google";
+import { nohemi } from "@/lib/fonts";
+import { FontGate } from "@/components/FontGate";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { IntroProvider } from "@/context/IntroContext";
 import { LenisProvider } from "@/components/LenisProvider";
@@ -11,42 +12,9 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PreventZoom } from "@/components/PreventZoom";
 import { Analytics } from '@vercel/analytics/next';
 
-const serif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: "italic",
-  variable: "--font-serif",
-  display: "swap",
-});
-
-// Inter Tight — tight neo-grotesk used by the About headline and paragraph.
-const sans = Inter_Tight({
-  subsets: ["latin"],
-  variable: "--font-sans-tight",
-  display: "swap",
-});
-
-// Public Sans is a variable font on Google Fonts: omit `weight` so font-weight 480 works.
-const aboutSans = Public_Sans({
-  subsets: ["latin"],
-  variable: "--font-about-sans",
-  display: "swap",
-});
-
-const aboutSerif = Spectral({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
-  style: "italic",
-  variable: "--font-about-serif",
-  display: "swap",
-});
-
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  minimumScale: 1,
-  userScalable: false,
 };
 
 export const metadata: Metadata = {
@@ -71,8 +39,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning className={`intro-loading ${sans.variable} ${aboutSans.variable} ${aboutSerif.variable}`}>
+    <html
+      lang="en"
+      data-fonts="pending"
+      suppressHydrationWarning
+      className={`intro-loading ${nohemi.variable}`}
+    >
       <head>
+        <noscript>
+          <style>{`html[data-fonts="pending"] body{visibility:visible}`}</style>
+        </noscript>
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -132,7 +108,8 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body suppressHydrationWarning className={`${serif.variable} relative antialiased min-h-screen flex flex-col bg-transparent text-[color:var(--text-primary)] overflow-x-hidden`}>
+      <body suppressHydrationWarning className="relative antialiased min-h-screen flex flex-col bg-transparent text-[color:var(--text-primary)] overflow-x-clip">
+        <FontGate />
         <PreventZoom />
         <ThemeProvider>
           <IntroProvider>

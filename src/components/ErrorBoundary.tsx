@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import RollText from "@/components/RollText";
 
 interface Props {
   children: React.ReactNode;
@@ -40,9 +41,9 @@ export class ErrorBoundary extends React.Component<Props, State> {
             </p>
             <button
               onClick={() => window.location.reload()}
-              className="px-6 py-3 rounded-full bg-[color:var(--text-primary)] text-[color:var(--background)] font-bold text-sm hover:opacity-80 transition-opacity active:scale-95"
+              className="px-6 py-3 rounded-full bg-[color:var(--text-primary)] text-[color:var(--background)] font-bold text-sm"
             >
-              Reload page
+              <RollText>Reload page</RollText>
             </button>
           </div>
         </div>

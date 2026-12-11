@@ -10,15 +10,17 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useHeroScroll } from "./useHeroScroll";
 import NeonReveal, { type NeonRevealHandle } from "@/components/NeonReveal";
 import HalftoneReveal, { type HalftoneRevealHandle } from "@/components/HalftoneReveal/HalftoneReveal";
+import { getFontFamily, whenFontsReady } from "@/lib/fonts-ready";
 import "./IntroReveal.css";
 
 const emptySubscribe = () => () => {};
 
-export function IntroReveal() {
+export function IntroReveal({ introOnly = false }: { introOnly?: boolean } = {}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const halftoneRef = useRef<HalftoneRevealHandle>(null);
   const neonRef = useRef<NeonRevealHandle>(null);
+  const cardTitle2SplitRef = useRef<SplitText | null>(null);
   const { introDone, setIntroDone, shouldRunIntro } = useIntro();
   const [isFinished, setIsFinished] = useState(() => {
     if (typeof window !== "undefined" && window.location.search.includes("test_intro=1")) {
@@ -72,6 +74,8 @@ export function IntroReveal() {
 
     // In test mode, if isFinished was true, reset it to re-mount the preloader
     if (isTestMode && isFinished) {
+      cardTitle2SplitRef.current?.revert();
+      cardTitle2SplitRef.current = null;
       queueMicrotask(() => setIsFinished(false));
       return;
     }
@@ -91,20 +95,10 @@ export function IntroReveal() {
     }
 
     let isCancelled = false;
-    let ctx: gsap.Context | null = null;
+    let gsapCtx: gsap.Context | null = null;
 
     const runTimeline = async () => {
-      // 1. Wait for document fonts to settle (fast 250ms ceiling so animation starts immediately)
-      try {
-        if (typeof document !== "undefined" && document.fonts) {
-          await Promise.race([
-            document.fonts.ready,
-            new Promise((resolve) => setTimeout(resolve, 250)),
-          ]);
-        }
-      } catch {
-        // Fallback: proceed even if font promise rejected
-      }
+      await whenFontsReady();
 
       if (isCancelled || !containerRef.current) return;
 
@@ -112,7 +106,25 @@ export function IntroReveal() {
       gsap.registerPlugin(CustomEase, SplitText);
       CustomEase.create("hop", ".8, 0, .3, 1");
 
-      ctx = gsap.context(() => {
+      // Split .card-title-2 outside gsap.context so gsapCtx.revert() at onComplete
+      // does not unwrap its .word/.char spans and cause a kerning/spacing shift.
+      cardTitle2SplitRef.current?.revert();
+      const cardTitle2El = containerRef.current.querySelector<HTMLElement>(".card-title-2");
+      if (cardTitle2El) {
+        const split2 = new SplitText(cardTitle2El, {
+          type: "words, chars",
+          wordsClass: "word",
+          charsClass: "char",
+        });
+        split2.chars.forEach((char, index) => {
+          const originalText = char.textContent;
+          char.innerHTML = `<span>${originalText}</span>`;
+          if (index === 0) char.classList.add("first-char");
+        });
+        cardTitle2SplitRef.current = split2;
+      }
+
+      gsapCtx = gsap.context(() => {
         const root = containerRef.current;
         if (!root) return;
 
@@ -142,11 +154,6 @@ export function IntroReveal() {
           });
         };
 
-        // Split text matching index.js exactly
-        splitTextElements(".intro-title h1", "words, chars", true);
-        splitTextElements(".outro-title h1");
-        splitTextElements(".card h1", "words, chars", true);
-
         // Recompute isMobile on load/mount
         const isMobile = window.innerWidth <= 1000;
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -156,49 +163,100 @@ export function IntroReveal() {
         const M_SIZE = (isMobile ? 6 : 14) * rem;
         const H_SIZE = M_SIZE / 2;
 
-        // Base untransformed font size of H in .intro-title h1
-        const H_START_SIZE = (isMobile ? 2.5 : 6) * rem;
-        const H_SCALE = H_SIZE / H_START_SIZE;
-
         // 2. Measure DM Sans 700 with canvas measureText
         const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
+        const mctx = canvas.getContext("2d");
+
+        // Starting size of both "HRITHIK M" and the sliding "M" (they MUST match,
+        // exactly like the desktop version where both are 6rem).
+        let introFontSize = (isMobile ? 2.5 : 6) * rem;
+
+        // Distance from viewport center to the centre of the "M" inside "HRITHIK M".
+        // The sliding outro "M" starts exactly on top of that letter.
+        let outroOffsetPx = 10 * rem; // desktop value (matches the CSS default of 10rem)
+
+        // Width of the sliding "M" at its START size (mobile only, used for clearance maths)
+        let mStartWidth = 0;
+
+        // Read the exact computed webfont family from .intro-reveal
+        const introFontFamily = getFontFamily("--font-sans");
+
+        if (isMobile) {
+          const targetWidth = window.innerWidth * 0.9;
+          let fullWidthRatio = 5.1; // fallback: advance width of "HRITHIK M" per 1px font-size
+          let mWidthRatio = 0.85; // fallback: advance width of "M" per 1px font-size
+
+          if (mctx) {
+            mctx.font = `700 100px ${introFontFamily}`;
+            const full = mctx.measureText("HRITHIK M").width;
+            const m = mctx.measureText("M").width;
+            if (full > 0) fullWidthRatio = full / 100;
+            if (m > 0) mWidthRatio = m / 100;
+          }
+
+          // Cover 90% of phone width, capped at desktop intro size (6rem) for tablets
+          const idealFontSize = targetWidth / fullWidthRatio;
+          introFontSize = Math.min(idealFontSize, 6 * rem);
+
+          // Where the "M" of "HRITHIK M" sits relative to the viewport centre
+          const titleWidth = fullWidthRatio * introFontSize;
+          const mWidthAtIntro = mWidthRatio * introFontSize;
+          outroOffsetPx = titleWidth / 2 - mWidthAtIntro / 2;
+          mStartWidth = mWidthAtIntro;
+
+          // IMPORTANT: size BOTH the intro title and the sliding M identically.
+          // Previously only .intro-title h1 was resized, so the M stayed at 2.5rem.
+          root
+            .querySelectorAll<HTMLElement>(".intro-title h1, .outro-title h1")
+            .forEach((el) => {
+              el.style.fontSize = `${introFontSize}px`;
+            });
+        }
+
+        // Drive the outro M start position from JS (CSS reads --outro-offset)
+        root.style.setProperty("--outro-offset", `${outroOffsetPx}px`);
+
+        // Split text matching index.js exactly (.card-title-2 is already split above)
+        splitTextElements(".intro-title h1", "words, chars", true);
+        splitTextElements(".outro-title h1");
+        splitTextElements(".card-title-1", "words, chars", true);
+
+        // Base untransformed font size of H in .intro-title h1
+        const introTitleH1 = root.querySelector<HTMLElement>(".preloader .intro-title h1");
+        const H_START_SIZE = introTitleH1
+          ? parseFloat(window.getComputedStyle(introTitleH1).fontSize) || introFontSize
+          : introFontSize;
+        const H_SCALE = H_SIZE / H_START_SIZE;
 
         let mWidth = M_SIZE * 0.85;
         let mAscent = M_SIZE * 0.72;
-        let mFontAscent = M_SIZE * 0.85;
 
         let hWidth = H_SIZE * 0.72;
-        let hAscent = H_SIZE * 0.72;
-        let hFontAscent = H_SIZE * 0.85;
 
         // In DM Sans Bold (700), stem thickness is ~11.5% of font size
         let mStemThickness = M_SIZE * 0.115;
 
-        if (ctx) {
-          ctx.font = `700 ${M_SIZE}px "DM Sans", sans-serif`;
-          const mMetrics = ctx.measureText("M");
+        if (mctx) {
+          mctx.font = `700 ${M_SIZE}px ${introFontFamily}`;
+          const mMetrics = mctx.measureText("M");
           mWidth = mMetrics.width;
           mAscent = mMetrics.actualBoundingBoxAscent;
-          mFontAscent = mMetrics.fontBoundingBoxAscent || mAscent;
 
-          ctx.font = `700 ${H_SIZE}px "DM Sans", sans-serif`;
-          const hMetrics = ctx.measureText("H");
+          mctx.font = `700 ${H_SIZE}px ${introFontFamily}`;
+          const hMetrics = mctx.measureText("H");
           hWidth = hMetrics.width;
-          hAscent = hMetrics.actualBoundingBoxAscent;
-          hFontAscent = hMetrics.fontBoundingBoxAscent || hAscent;
 
           // Measure DM Sans 700 'M' stem thickness directly via offscreen canvas
           try {
             const cSize = Math.ceil(M_SIZE);
             canvas.width = cSize;
             canvas.height = cSize;
-            ctx.font = `700 ${M_SIZE}px "DM Sans", sans-serif`;
-            ctx.fillStyle = "black";
-            ctx.textBaseline = "top";
-            ctx.fillText("M", 0, 0);
+            mctx.font = `700 ${M_SIZE}px ${introFontFamily}`;
+            mctx.fillStyle = "black";
+            mctx.textBaseline = "top";
+            mctx.fillText("M", 0, 0);
 
-            const imgData = ctx.getImageData(0, 0, cSize, cSize);
+            const imgData = mctx.getImageData(0, 0, cSize, cSize);
             const sampleY = Math.floor(mAscent * 0.5);
             let startX = -1;
             let endX = -1;
@@ -229,9 +287,8 @@ export function IntroReveal() {
         const targetMLeft = lockupLeft + hWidth + gap;
 
         // M's horizontal center is invariant under font-size scaling because .outro-title is centered on its position
-        const outroOffsetRem = isMobile ? 4 : 10;
         const targetMCenter = targetMLeft + mWidth / 2;
-        const naturalMCenter = window.innerWidth / 2 + outroOffsetRem * rem;
+        const naturalMCenter = window.innerWidth / 2 + outroOffsetPx;
         const finalX_M = targetMCenter - naturalMCenter;
 
         // Measure H's natural untransformed position
@@ -250,7 +307,24 @@ export function IntroReveal() {
 
         // Keep existing pull-apart movement (+3rem on desktop, +1rem on mobile)
         const pullApartDelta = (isMobile ? 1.0 : 3.0) * rem;
-        const pullApartX_H = finalX_H + pullApartDelta;
+        let pullApartX_H = finalX_H + pullApartDelta;
+
+        // MOBILE / SMALL DEVICES ONLY: keep H and M from overlapping while they slide.
+        // On a phone the final lockup is narrow, so the pulled-apart H (still at its large
+        // start size) would land on top of the M (still near its start size). We clamp the
+        // pull-apart position so H's right edge always stays left of M's left edge by a
+        // clearance. Because H and M tween with the same ease and duration, a positive gap
+        // at the start and at the end of each tween guarantees a positive gap throughout.
+        // Desktop keeps the original behaviour untouched.
+        if (isMobile && mStartWidth > 0) {
+          const hStartWidth = hRect && hRect.width > 0 ? hRect.width : H_START_SIZE * 0.72;
+          const clearance = 0.75 * rem;
+          // M's left edge once it has slid to its target centre, still at its start size
+          const mLeftAtPull = targetMCenter - mStartWidth / 2;
+          // H's right edge must stay left of that
+          const maxPullX = mLeftAtPull - clearance - hStartWidth - hNaturalLeft;
+          pullApartX_H = Math.min(pullApartX_H, maxPullX);
+        }
 
         // Initial positions for split-overlay (bottom half of M)
         gsap.set(".split-overlay .outro-title .char span", { y: "0%" });
@@ -259,6 +333,10 @@ export function IntroReveal() {
           x: finalX_M,
           fontSize: `${M_SIZE}px`,
           force3D: true,
+        });
+
+        gsap.set(".container", {
+          clipPath: "polygon(0% 49.8%, 0% 49.8%, 0% 50.2%, 0% 50.2%)",
         });
 
         // SplitText and initial transform states are prepared; reveal typography
@@ -272,6 +350,9 @@ export function IntroReveal() {
               document.documentElement.scrollTop = 0;
               document.body.scrollTop = 0;
             }
+            // Apply is-done before setIsFinished triggers gsapCtx.revert() so
+            // .intro-reveal.is-done .card-title-2 .char span holds y: 0% with zero flicker.
+            root.classList.add("is-done");
             // Unmount preloader, unlock scroll, notify app
             setIsFinished(true);
             setIntroDone(true);
@@ -356,7 +437,7 @@ export function IntroReveal() {
           .to(
             ".container",
             {
-              clipPath: "polygon(0% 48%, 100% 48%, 100% 52%, 0% 52%)",
+              clipPath: "polygon(0% 49.8%, 100% 49.8%, 100% 50.2%, 0% 50.2%)",
               duration: 1,
             },
             5
@@ -377,8 +458,10 @@ export function IntroReveal() {
               duration: 1,
             },
             6
-          )
-          .to(
+          );
+
+        if (!introOnly) {
+          tl.to(
             // [".container .card", ".container .hero-shapes-wrapper"],
             [".container .card"],
             {
@@ -393,38 +476,39 @@ export function IntroReveal() {
             },
             6.25
           )
-          // Phase 1: "Hey there!" entrance animation (starts after dots bloom begins on fully displayed card)
-          .to(
-            ".container .card-title-1 .char span",
-            {
-              y: "0%",
-              duration: 0.65,
-              stagger: 0.04,
-            },
-            7.3
-          )
-          // Phase 2: "Hey there!" reverse animation (after clear reading pause)
-          .to(
-            ".container .card-title-1 .char span",
-            {
-              y: "100%",
-              duration: 0.5,
-              stagger: 0.03,
-            },
-            8.9
-          )
-          // Phase 3: "I'm Hrithik" entrance animation
-          .to(
-            ".container .card-title-2 .char span",
-            {
-              y: "0%",
-              duration: 0.7,
-              stagger: 0.04,
-            },
-            9.5
-          )
-          // Hold settle buffer so final text is fully settled before timeline completes
-          .set({}, {}, 11.0);
+            // Phase 1: "Hey there!" entrance animation (starts after dots bloom begins on fully displayed card)
+            .to(
+              ".container .card-title-1 .char span",
+              {
+                y: "0%",
+                duration: 0.65,
+                stagger: 0.04,
+              },
+              7.3
+            )
+            // Phase 2: "Hey there!" reverse animation (after clear reading pause)
+            .to(
+              ".container .card-title-1 .char span",
+              {
+                y: "100%",
+                duration: 0.5,
+                stagger: 0.03,
+              },
+              8.9
+            )
+            // Phase 3: "I'm Hrithik" entrance animation
+            .to(
+              ".container .card-title-2 .char span",
+              {
+                y: "0%",
+                duration: 0.7,
+                stagger: 0.04,
+              },
+              9.5
+            )
+            // Hold settle buffer so final text is fully settled before timeline completes
+            .set({}, {}, 11.0);
+        }
       }, containerRef);
     };
 
@@ -435,12 +519,21 @@ export function IntroReveal() {
       isCancelled = true;
       if (container) {
         container.classList.remove("is-ready");
+        container.style.removeProperty("--outro-offset");
       }
-      if (ctx) {
-        ctx.revert();
+      if (gsapCtx) {
+        gsapCtx.revert();
       }
     };
-  }, [introDone, shouldRunIntro, setIntroDone, isFinished]);
+  }, [introDone, shouldRunIntro, setIntroDone, isFinished, introOnly]);
+
+  // Revert persistent .card-title-2 SplitText only when the component unmounts
+  useEffect(() => {
+    return () => {
+      cardTitle2SplitRef.current?.revert();
+      cardTitle2SplitRef.current = null;
+    };
+  }, []);
 
   // Scroll-driven rings, liquid contact and the card's subtle impact wobble (see useHeroScroll.ts)
   useHeroScroll(containerRef, cardRef);
@@ -453,6 +546,10 @@ export function IntroReveal() {
       window.scrollTo({ top: window.innerHeight, behavior: "smooth" });
     }
   };
+
+  if (introOnly && isFinished) {
+    return null;
+  }
 
   return (
     <div
@@ -485,7 +582,10 @@ export function IntroReveal() {
       )}
 
       {/* Hero View: revealed by the preloader, then remains as the top hero section */}
-      <div className="container w-full max-w-none m-0">
+      {introOnly ? (
+        <div className="container w-full max-w-none m-0" />
+      ) : (
+        <div className="container w-full max-w-none m-0">
         <div className="hero-img">
           {/* <div className="hero-shapes-wrapper"><IntroHeroSvg /></div> */}
           <NeonReveal
@@ -538,6 +638,7 @@ export function IntroReveal() {
           </button>
         </footer>
       </div>
+      )}
     </div>
   );
 }

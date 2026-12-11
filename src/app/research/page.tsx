@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, FlaskConical, ShieldAlert, CheckCircle2, Clock } from "lucide-react";
+import RollText from "@/components/RollText";
 
 export default function ResearchPage() {
   return (
@@ -11,9 +12,9 @@ export default function ResearchPage() {
       <div className="mb-12">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors mb-6"
+          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] mb-6"
         >
-          <ArrowLeft size={14} /> Back to Home
+          <ArrowLeft size={14} /> <RollText>Back to Home</RollText>
         </Link>
         <div className="flex items-center gap-2 mb-3">
           <span className="px-3 py-1 rounded-full text-xs font-bold border bg-amber-950/60 border-amber-500/30 text-amber-400">

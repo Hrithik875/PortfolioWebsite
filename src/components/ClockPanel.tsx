@@ -38,10 +38,8 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { JetBrains_Mono, Inter_Tight } from "next/font/google";
-
-const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["500", "700"], display: "swap" });
-const sans = Inter_Tight({ subsets: ["latin"], weight: ["600"], display: "swap" });
+import { whenFontsReady } from "@/lib/fonts-ready";
+import RollText from "@/components/RollText";
 
 type Theme = "dark" | "light";
 
@@ -298,9 +296,10 @@ export default function ClockPanel({
         return;
       }
       if (to === a.to) return;
-      a.from = a.mix;
-      a.to = to;
-      a.start = performance.now();
+      // Snap with the page: the site-wide view transition does the cross-fade.
+      a.from = a.to = a.mix = to;
+      a.start = -1e9;
+      if (panelRef.current) paintTheme(panelRef.current, to);
     };
     sync();
     const mo = new MutationObserver(sync);
@@ -935,8 +934,7 @@ export default function ClockPanel({
   return (
     <div
       ref={panelRef}
-      className={`rc-panel${fullscreen ? " rc-fs" : ""} ${mono.className} ${className}`}
-      style={{ ["--rc-sans" as string]: sans.style.fontFamily }}
+      className={`rc-panel${fullscreen ? " rc-fs" : ""} ${className}`}
     >
       <style>{CSS}</style>
       <canvas ref={canvasRef} className="rc-canvas" role="img" aria-label="Radial seconds clock" />
@@ -969,7 +967,7 @@ export default function ClockPanel({
         aria-pressed={soundOn}
         onClick={toggleSound}
       >
-        <span>SOUND:</span>
+        <span><RollText>SOUND:</RollText></span>
         <Wave on={soundOn} />
       </button>
     </div>
@@ -982,17 +980,17 @@ const CSS = `
 .rc-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .rc-lbls{position:absolute;inset:0;pointer-events:none;font-weight:700;letter-spacing:.3px;line-height:1}
 .rc-lbl{position:absolute;left:0;top:0;opacity:0;white-space:nowrap;pointer-events:none;will-change:transform,opacity;backface-visibility:hidden;font-variant-numeric:tabular-nums}
-.rc-ui{font-size:14.8px;line-height:20px;font-weight:500;text-transform:uppercase;letter-spacing:0;white-space:nowrap}
+.rc-ui{font-size:14.8px;line-height:20px;--rt-lh:20px;font-weight:500;text-transform:uppercase;letter-spacing:0;white-space:nowrap}
 .rc-city{position:absolute;bottom:41px;left:41px;pointer-events:none}
-.rc-time{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;font-family:var(--rc-sans),'Helvetica Neue',Arial,sans-serif;font-weight:600;letter-spacing:-.03em;line-height:1;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
-.rc-min{display:flex;color:${RED_HEX}}
-.rc-digit{position:relative;display:inline-block;width:.58em;height:1.06em;overflow:hidden;text-align:center}
-.rc-d{display:block;height:1.06em;line-height:1.06em}
+.rc-time{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:.06em;font-family:var(--font-sans-stack);font-weight:600;letter-spacing:0;line-height:1;white-space:nowrap;pointer-events:none}
+.rc-min{display:flex;align-items:center;gap:.06em;color:${RED_HEX}}
+.rc-digit{position:relative;display:inline-block;width:.7em;height:1.12em;overflow:hidden;text-align:center}
+.rc-d{display:block;height:1.12em;line-height:1.12em}
 .rc-out{position:absolute;inset:0;animation:rc-out .7s cubic-bezier(.76,0,.24,1) forwards}
 .rc-in{animation:rc-in .7s cubic-bezier(.76,0,.24,1) both}
 @keyframes rc-out{from{transform:translateY(0)}to{transform:translateY(-105%)}}
 @keyframes rc-in{from{transform:translateY(105%)}to{transform:translateY(0)}}
-.rc-colon{display:flex;flex-direction:column;gap:.2em;margin:0 .26em}
+.rc-colon{display:flex;flex-direction:column;gap:.2em;margin:0 .22em}
 .rc-colon i{display:block;width:.13em;height:.13em;background:currentColor}
 .rc-btn{position:absolute;bottom:41px;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;margin:0;color:inherit;cursor:pointer;font-family:inherit}
 .rc-right{right:41px}

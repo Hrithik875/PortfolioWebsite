@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Mail, Send, Copy, Check } from "lucide-react";
 import { PROFILE } from "@/data/portfolio-data";
 import ClockPanel from "@/components/ClockPanel";
+import RollText from "@/components/RollText";
 
 /* True only at desktop widths (same breakpoint as the navbar: > 1008px). */
 function useIsDesktop() {
@@ -52,9 +53,9 @@ export default function ContactPage() {
         <div className="mb-14">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors mb-6"
+            className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] mb-6"
           >
-            <ArrowLeft size={14} /> Back to Home
+            <ArrowLeft size={14} /> <RollText>Back to Home</RollText>
           </Link>
           <span className="text-xs font-bold uppercase tracking-[0.2em] text-[color:var(--text-secondary)] block mb-1">
             Direct Channels
@@ -80,17 +81,17 @@ export default function ContactPage() {
               <div className="flex gap-2">
                 <a
                   href={`mailto:${PROFILE.email}`}
-                  className="px-4 py-2 rounded-full bg-[color:var(--text-primary)] text-[color:var(--background)] text-xs font-bold hover:opacity-90 transition-opacity active:scale-95 flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-full bg-[color:var(--text-primary)] text-[color:var(--background)] text-xs font-bold flex items-center gap-1.5"
                 >
                   <Mail size={13} />
-                  <span>Open Mail</span>
+                  <span><RollText>Open Mail</RollText></span>
                 </a>
                 <button
                   onClick={copyEmail}
-                  className="px-3 py-2 rounded-full border border-[color:var(--border)] bg-[color:var(--background)] text-xs font-bold text-[color:var(--text-primary)] hover:border-[color:var(--text-secondary)] transition-all active:scale-95 flex items-center gap-1.5"
+                  className="px-3 py-2 rounded-full border border-[color:var(--border)] bg-[color:var(--background)] text-xs font-bold text-[color:var(--text-primary)] flex items-center gap-1.5"
                 >
                   {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
-                  <span>{copied ? "Copied" : "Copy"}</span>
+                  <span><RollText>{copied ? "Copied" : "Copy"}</RollText></span>
                 </button>
               </div>
             </div>
@@ -103,25 +104,25 @@ export default function ContactPage() {
                 href={PROFILE.linkedin}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between p-3 rounded-xl border border-[color:var(--border)]/60 bg-[color:var(--background)] text-xs font-bold hover:border-[color:var(--text-primary)] transition-all"
+                className="flex items-center justify-between p-3 rounded-xl border border-[color:var(--border)]/60 bg-[color:var(--background)] text-xs font-bold"
               >
-                <span>LinkedIn Profile</span>
+                <span><RollText>LinkedIn Profile</RollText></span>
                 <ArrowUpRight size={14} />
               </a>
               <a
                 href={PROFILE.github}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between p-3 rounded-xl border border-[color:var(--border)]/60 bg-[color:var(--background)] text-xs font-bold hover:border-[color:var(--text-primary)] transition-all"
+                className="flex items-center justify-between p-3 rounded-xl border border-[color:var(--border)]/60 bg-[color:var(--background)] text-xs font-bold"
               >
-                <span>GitHub Repositories</span>
+                <span><RollText>GitHub Repositories</RollText></span>
                 <ArrowUpRight size={14} />
               </a>
               <Link
                 href="/resume"
-                className="flex items-center justify-between p-3 rounded-xl border border-[color:var(--border)]/60 bg-[color:var(--background)] text-xs font-bold hover:border-[color:var(--text-primary)] transition-all"
+                className="flex items-center justify-between p-3 rounded-xl border border-[color:var(--border)]/60 bg-[color:var(--background)] text-xs font-bold"
               >
-                <span>Readable Resume</span>
+                <span><RollText>Readable Resume</RollText></span>
                 <ArrowUpRight size={14} />
               </Link>
             </div>
@@ -184,10 +185,10 @@ export default function ContactPage() {
 
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-full bg-[color:var(--text-primary)] text-[color:var(--background)] text-sm font-bold hover:opacity-90 transition-opacity active:scale-95 flex items-center justify-center gap-2 pt-3"
+                className="w-full py-3.5 rounded-full bg-[color:var(--text-primary)] text-[color:var(--background)] text-sm font-bold flex items-center justify-center gap-2 pt-3"
               >
                 <Send size={15} />
-                <span>Send Message</span>
+                <span><RollText>Send Message</RollText></span>
               </button>
             </form>
           </div>

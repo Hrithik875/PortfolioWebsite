@@ -7,6 +7,7 @@ import { Logo } from "@/components/Logo";
 import { m, Variants } from "framer-motion";
 import { PROFILE } from "@/data/portfolio-data";
 import { useIntro } from "@/context/IntroContext";
+import RollText from "@/components/RollText";
 
 export function Footer() {
   const { introDone } = useIntro();
@@ -93,9 +94,9 @@ export function Footer() {
                     <li key={j}>
                       <Link
                         href={link.href}
-                        className="text-sm font-medium text-[color:var(--text-primary)] hover:opacity-60 transition-opacity"
+                        className="text-sm font-medium text-[color:var(--text-primary)]"
                       >
-                        {link.name}
+                        <RollText>{link.name}</RollText>
                       </Link>
                     </li>
                   ))}
@@ -140,23 +141,22 @@ export function Footer() {
             href={PROFILE.linkedin}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-[color:var(--text-primary)] transition-colors flex items-center gap-1"
+            className="flex items-center gap-1"
           >
-            LinkedIn <ArrowUpRight size={12} />
+            <RollText>LinkedIn</RollText> <ArrowUpRight size={12} />
           </a>
           <a
             href={PROFILE.github}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-[color:var(--text-primary)] transition-colors flex items-center gap-1"
+            className="flex items-center gap-1"
           >
-            GitHub <ArrowUpRight size={12} />
+            <RollText>GitHub</RollText> <ArrowUpRight size={12} />
           </a>
           <a
             href={`mailto:${PROFILE.email}`}
-            className="hover:text-[color:var(--text-primary)] transition-colors"
           >
-            {PROFILE.email}
+            <RollText>{PROFILE.email}</RollText>
           </a>
         </div>
       </div>

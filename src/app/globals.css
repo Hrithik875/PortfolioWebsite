@@ -1,6 +1,13 @@
 @import "tailwindcss";
+@import "../styles/typography.css";
 
 @theme {
+  --font-display: var(--font-sans-stack);
+  --font-sans: var(--font-sans-stack);
+  --font-mono: var(--font-sans-stack);
+  --tracking-tight: 0.01em;
+  --tracking-tighter: 0.015em;
+
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-primary: var(--primary);
@@ -16,6 +23,7 @@
 
 @layer base {
   :root {
+    color-scheme: dark;
     /* Strict Black & White Design System */
     --background: #000000;
     --foreground: #ffffff;
@@ -52,6 +60,7 @@
   }
 
   [data-theme="light"] {
+    color-scheme: light;
     --background: #ffffff;
     --foreground: #000000;
     --ui-fg: #000000;
@@ -101,18 +110,63 @@
   body {
     background-color: transparent;
     color: var(--text-primary);
-    font-family: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: var(--font-sans-stack);
+    font-synthesis: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    overflow-x: hidden;
+    overflow-x: clip;
     touch-action: pan-x pan-y;
   }
 
-  /* Make headings use Space Grotesk if available */
-  h1, h2, h3, h4, h5, h6 {
-    font-family: "Space Grotesk", sans-serif;
-    letter-spacing: -0.02em;
+  /* Make headings use Nohemi with balanced tracking for bold/small sizes */
+  h1, h2 {
+    font-family: var(--font-sans-stack);
+    font-synthesis: none;
+    letter-spacing: 0.005em;
   }
+
+  h3, h4, h5, h6 {
+    font-family: var(--font-sans-stack);
+    font-synthesis: none;
+    letter-spacing: 0.02em;
+  }
+}
+
+html[data-fonts="pending"] body {
+  visibility: hidden;
+}
+
+/* Optical vertical centering for Nohemi inside text pills across the entire site */
+:is(a, button, span, div).rounded-full[class*="px-"]:not(.lg-shade):not(.lg-hl) {
+  line-height: 1;
+}
+:is(a, button, span, div).rounded-full[class*="px-"][class*="py-0.5"]:not(.lg-shade):not(.lg-hl) {
+  padding-top: 4px;
+  padding-bottom: 2px;
+}
+:is(a, button, span, div).rounded-full[class*="px-"][class*="py-1"]:not([class*="py-1."]):not(.lg-shade):not(.lg-hl) {
+  padding-top: 6px;
+  padding-bottom: 4px;
+}
+:is(a, button, span, div).rounded-full[class*="px-"][class*="py-1.5"]:not(.lg-shade):not(.lg-hl) {
+  padding-top: 8px;
+  padding-bottom: 6px;
+}
+:is(a, button, span, div).rounded-full[class*="px-"][class*="py-2"]:not(.lg-shade):not(.lg-hl) {
+  padding-top: 10px;
+  padding-bottom: 8px;
+}
+:is(a, button, span, div).rounded-full[class*="px-"][class*="py-3"]:not([class*="py-3."]):not(.lg-shade):not(.lg-hl) {
+  padding-top: 14px;
+  padding-bottom: 11px;
+}
+:is(a, button, span, div).rounded-full[class*="px-"][class*="py-3.5"]:not(.lg-shade):not(.lg-hl) {
+  padding-top: 16px;
+  padding-bottom: 13px;
+}
+:is(a, button, span, div).rounded-full[class*="px-"][class*="py-4"]:not(.lg-shade):not(.lg-hl) {
+  padding-top: 18px;
+  padding-bottom: 15px;
 }
 
 /* ── Preloader Flash Prevention & Scroll Lock ──────────────────────── */
@@ -142,7 +196,7 @@ html.intro-loading .hero-rise-delay {
   -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .glass-panel-hover:hover {
@@ -212,6 +266,19 @@ html.intro-loading .hero-rise-delay {
   input, textarea, select {
     font-size: 16px !important;
   }
+
+  a, button, [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a:active,
+  a:active *,
+  button:active,
+  button:active *,
+  [role="button"]:active,
+  [role="button"]:active * {
+    color: #d20c0c !important;
+  }
 }
 
 /* Mobile performance: disable expensive GPU compositing effects.
@@ -268,7 +335,6 @@ html.intro-loading .hero-rise-delay {
 
 /* Skills FlowingMenu monochrome logo contrast handling */
 .fm-mono-logo {
-  transition: filter 250ms ease;
   filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.7));
 }
 
@@ -278,24 +344,40 @@ html.intro-loading .hero-rise-delay {
   filter: invert(1);
 }
 
-/* ── Skills Section: 35/65 Layout ──────────────────────────────────────── */
+/* ── Skills Section: 35/65 Layout ──────────────────────────────────────────
+   Reveals are plain CSS transitions on transform/opacity (compositor-only),
+   switched on once by SkillsSection.tsx via the data-in attribute. */
 
-/*
- * Section container: matches the exact left/right distance from viewport edges
- * as the About section above it (5.5vw on mobile, 4.5vw on desktop).
- */
 .skills-section {
+  --sk-h: 6.9vw; /* heading size (mobile) */
+  --sk-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  z-index: 5;          /* own stacking context so the section above can never overlap/clip the heading */
+  isolation: isolate;
   width: 100%;
-  padding-left: 5.5vw;
-  padding-right: 5.5vw;
   box-sizing: border-box;
+  padding: clamp(4rem, 14vw, 6rem) 5.5vw 0;
   margin-bottom: 2rem;
 }
 
-/* Mobile-first: stacked column layout (header -> paragraph -> menu) */
+/* Hairline that draws in from the left */
+.skills-rule {
+  height: 1px;
+  width: 100%;
+  background: var(--border);
+  transform-origin: left center;
+  transform: scaleX(0);
+  margin-bottom: clamp(2rem, 6vw, 3rem);
+}
+.skills-rule[data-in] {
+  transform: scaleX(1);
+  transition: transform 1200ms var(--sk-ease);
+}
+
+/* Mobile-first: stacked column (heading -> paragraph -> menu) */
 .skills-layout {
-  display: flex !important;
-  flex-direction: column !important;
+  display: flex;
+  flex-direction: column;
   gap: 0;
   width: 100%;
 }
@@ -307,92 +389,127 @@ html.intro-loading .hero-rise-delay {
   justify-content: center;
 }
 
-/* Mobile: exact match to About headline on mobile */
-.skills-heading {
-  font-size: 6.9vw !important;
-  font-weight: 450 !important;
-  letter-spacing: -0.02em !important;
-  line-height: 1.38 !important;
-  white-space: nowrap !important;
+/* Mask for the heading. Padding gives glyphs room (italic overhang, descenders),
+   the equal negative margin cancels it so layout does not move. */
+.skills-heading-clip {
+  font-size: var(--sk-h);
+  overflow: hidden;
+  padding: 0.12em 0.15em 0.3em;
+  margin: -0.12em -0.15em -0.3em;
 }
 
-/* Mobile paragraph spacing */
+.skills-heading {
+  font-size: inherit;
+  font-weight: 450;
+  letter-spacing: -0.02em;
+  line-height: 1.38;
+  white-space: nowrap;
+}
+
 .skills-para-clip {
+  overflow: hidden;
+  padding-bottom: 0.25em;
   margin-top: clamp(0.85rem, 3.5vw, 1.4rem);
+  margin-bottom: -0.25em;
 }
 
 .skills-paragraph {
-  font-size: clamp(0.92rem, 3.4vw, 1.15rem) !important;
-  line-height: 1.6 !important;
-  font-weight: 480 !important;
+  font-size: clamp(0.92rem, 3.4vw, 1.15rem);
+  line-height: 1.6;
+  font-weight: 480;
 }
 
-/* Mobile: generous gap between paragraph and FlowingMenu card */
-.skills-right-panel {
+/* Text rises out of its mask */
+.sk-rise {
+  display: block;
+  transform: translate3d(0, 130%, 0);
+  opacity: 0;
+}
+.sk-rise[data-in] {
+  transform: none;
+  opacity: 1;
+  transition:
+    transform 1000ms var(--sk-ease) var(--sk-d, 0ms),
+    opacity 700ms ease var(--sk-d, 0ms);
+}
+.skills-paragraph {
+  --sk-d: 90ms; /* tiny stagger after the heading */
+}
+
+/* Static slot (observed by JS, never transformed). svh keeps the height stable while the
+   mobile address bar shows/hides, so FlowingMenu is not re-measured mid-scroll. */
+.skills-right-slot {
   width: 100%;
   margin-top: clamp(2.5rem, 8vw, 4rem);
   height: clamp(480px, 75vh, 620px);
+  height: clamp(480px, 75svh, 620px);
+}
+
+/* Menu card: a single cheap slide-up (transform only, no scale, no opacity on the heavy subtree).
+   The row text inside fades/rises through FlowingMenu's own intro. */
+.skills-right-panel {
+  position: relative;
+  width: 100%;
+  height: 100%;
   border-radius: 2rem;
   overflow: hidden;
   border: 1px solid var(--border);
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  transform: translate3d(0, 56px, 0);
+}
+.skills-right-panel[data-in] {
+  transform: none;
+  transition: transform 900ms var(--sk-ease);
 }
 
-/* ── Desktop (≥1024px): 35/65 split, side-by-side ── */
+/* ── Desktop (≥1024px): 35/65 split ── */
 @media (min-width: 1024px) {
   .skills-section {
-    padding-left: 4.5vw;
-    padding-right: 4.5vw;
-    padding-top: clamp(5rem, 10vh, 8rem);
-    padding-bottom: clamp(5rem, 10vh, 8rem);
+    --sk-h: clamp(2.2rem, 3.6vw, 5.4rem);
+    padding: clamp(4rem, 8vh, 6rem) 4.5vw clamp(5rem, 10vh, 8rem);
     margin-bottom: 0;
   }
 
+  .skills-rule {
+    margin-bottom: clamp(3rem, 7vh, 5rem);
+  }
+
   .skills-layout {
-    flex-direction: row !important;
+    flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    gap: 0;
   }
 
   .skills-left-panel {
     width: 35%;
     flex-shrink: 0;
     padding-right: clamp(2rem, 3.5vw, 4.5rem);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
     text-align: left;
+  }
+
+  .skills-heading {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.35;
   }
 
   .skills-para-clip {
     margin-top: clamp(1.2rem, 2vw, 2rem);
   }
 
-  .skills-right-panel {
+  .skills-paragraph {
+    font-size: clamp(0.95rem, 1.35vw, 1.55rem);
+    line-height: 1.57;
+    white-space: normal;
+  }
+
+  .skills-right-slot {
     width: 65%;
     flex-shrink: 0;
-    margin-top: 0;        /* reset mobile top-margin */
+    margin-top: 0;
     height: clamp(560px, 85vh, 820px);
-  }
-
-  /*
-   * Desktop heading: exact match to About headline ("Thoughtful by design...")
-   * font-about-sans, weight 600, clamp(2.2rem, 3.6vw, 5.4rem), line-height 1.35
-   */
-  .skills-heading {
-    font-size: clamp(2.2rem, 3.6vw, 5.4rem) !important;
-    font-weight: 600 !important;
-    letter-spacing: -0.015em !important;
-    line-height: 1.35 !important;
-    white-space: nowrap !important;
-  }
-
-  /* Matches About paragraph typography: font-about-sans, weight 480 */
-  .skills-paragraph {
-    font-size: clamp(0.95rem, 1.35vw, 1.55rem) !important;
-    line-height: 1.57 !important;
-    font-weight: 480 !important;
-    white-space: normal;
+    height: clamp(560px, 85svh, 820px);
   }
 }
 
@@ -402,17 +519,81 @@ html.intro-loading .hero-rise-delay {
   padding-right: 0;
 }
 
-html.theme-fade,
-html.theme-fade body,
-html.theme-fade #page-shell,
-html.theme-fade #page-shell * {
-  transition:
-    background-color .17s cubic-bezier(.4, 0, .2, 1),
-    color .17s cubic-bezier(.4, 0, .2, 1),
-    border-color .17s cubic-bezier(.4, 0, .2, 1),
-    fill .17s, stroke .17s !important;
+/* Reduced motion: show everything, no movement */
+@media (prefers-reduced-motion: reduce) {
+  .skills-rule,
+  .sk-rise,
+  .skills-right-panel {
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
 }
 
+/* ── Atomic theme switch (View Transitions) ────────────────────────────
+   The whole page is snapshotted before/after the theme flips and only the two
+   snapshots are cross-faded (GPU-only). Old stays opaque underneath, new fades
+   in on top: no dip, no per-element colour animation, everything in sync. */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
 
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
 
+::view-transition-new(root) {
+  animation: theme-fade-in 380ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
 
+@keyframes theme-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ---------- Roll text (links & buttons only) -> paste into app/globals.css ---------- */
+.rt-w {
+  display: inline-block;
+  white-space: nowrap;          /* a word never breaks mid-word */
+}
+
+.rt-c {
+  display: inline-block;
+  overflow: hidden;             /* each letter is clipped to its own box */
+  vertical-align: top;
+  line-height: var(--rt-lh, 1.15);
+}
+
+.rt-c > span {
+  display: block;
+  position: relative;
+  will-change: transform;       /* GSAP drives yPercent on this element */
+}
+
+/* identical copy sits just BELOW the letter, out of flow, so the letter box
+   stays exactly one line tall and the overflow clip hides the copy at rest.
+   Rolling up by 100% brings it into view. */
+.rt-c > span::after {
+  content: attr(data-c);
+  position: absolute;
+  left: 0;
+  top: 100%;
+}
+
+a, button, [role="button"] { cursor: pointer; }
+a:focus-visible, button:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

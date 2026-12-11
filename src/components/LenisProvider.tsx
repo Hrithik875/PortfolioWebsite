@@ -27,9 +27,9 @@ export function LenisProvider({ children }: { children: ReactNode }) {
       }
 
       lenis = new Lenis({
-        lerp: 0.09,
+        lerp: 0.055,
         smoothWheel: true,
-        wheelMultiplier: 0.9,
+        wheelMultiplier: 1,
       });
 
       globalLenis = lenis;

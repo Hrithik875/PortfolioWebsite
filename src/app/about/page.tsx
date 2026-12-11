@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowLeft, GraduationCap } from "lucide-react";
 import { SkillsSection } from "@/components/skills/SkillsSection";
+import RollText from "@/components/RollText";
 
 export default function AboutPage() {
   const principles = [
@@ -40,9 +41,9 @@ export default function AboutPage() {
       <div className="mb-14">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors mb-6"
+          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] mb-6"
         >
-          <ArrowLeft size={14} /> Back to Home
+          <ArrowLeft size={14} /> <RollText>Back to Home</RollText>
         </Link>
         <span className="text-xs font-bold uppercase tracking-[0.2em] text-[color:var(--text-secondary)] block mb-1">
           Identity &amp; Philosophy

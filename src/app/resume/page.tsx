@@ -23,6 +23,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Lenis from "lenis";
 import * as THREE from "three";
+import { getFontFamily, whenFontsReady } from "@/lib/fonts-ready";
 
 /* ───────────────────────────── Content ───────────────────────────── */
 
@@ -334,7 +335,7 @@ const DESKTOP_LAYOUT: LetterLayout = {
   colX: 4.5,
   colW: 91,
   textTop: 14.5, // was 24 → text starts right under the avatar
-  textBottom: 152, // was 136 → text runs down to just above the signature
+  textBottom: 158, // signature removed → text can use the full lower band
   maxFont: 3.2, // was 2.4
   sigCx: 50,
   sigY: 157.3, // was 142.5 → pushed toward the bottom edge
@@ -349,7 +350,7 @@ const COMPACT_LAYOUT: LetterLayout = {
   colX: 4.5,
   colW: 91,
   textTop: 20, // was 33
-  textBottom: 195, // was 172
+  textBottom: 202, // signature removed → text can use the full lower band
   maxFont: 4.4, // was 2.8
   sigCx: 50,
   sigY: 202, // was 182
@@ -398,7 +399,7 @@ const C_HEADLINE_BOTTOM_LIMIT = 0.86;
 
 /** Smoothing time constants (seconds). */
 const FOLD_TAU = 0.11;
-const LENIS_LERP = 0.085;
+const LENIS_LERP = 0.055;
 
 /** Headline travel keyframes (viewport heights). */
 const HEADLINE_FIRST_CAP_TOP = 0.142;
@@ -534,10 +535,10 @@ function tint(img: HTMLImageElement, color: string): HTMLCanvasElement {
 
 /* ──────────────────────────── Paper texture ──────────────────────────── */
 
-const serifFont = (size: number, italic = false) =>
-  `${italic ? "italic " : ""}400 ${size}px "Instrument Serif", Georgia, "Times New Roman", serif`;
+const serifFont = (size: number) =>
+  `400 ${size}px ${getFontFamily("--font-sans")}`;
 const sansBold = (size: number) =>
-  `700 ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  `700 ${size}px ${getFontFamily("--font-sans")}`;
 
 /**
  * Lays out (and optionally draws) the resume into a column.
@@ -616,7 +617,7 @@ function layoutResume(
   for (const b of RESUME) {
     if (b.t === "section") {
       if (!first) y += 0.7 * f;
-      const hs = 0.7 * f;
+      const hs = f;
       const base = y + hs * 0.85;
       if (draw) {
         g.font = sansBold(hs);
@@ -636,14 +637,14 @@ function layoutResume(
       if (draw) {
         let rightW = 0;
         if (b.right) {
-          g.font = serifFont(0.98 * f, true);
+          g.font = serifFont(0.98 * f);
           rightW = g.measureText(b.right).width;
         }
-        const ts = fit(sansBold, 0.76 * f, title, w - rightW - 0.8 * f);
+        const ts = fit(sansBold, f, title, w - rightW - 0.8 * f);
         g.font = sansBold(ts);
         g.fillText(title, x0, base);
         if (b.right) {
-          g.font = serifFont(0.98 * f, true);
+          g.font = serifFont(0.98 * f);
           g.textAlign = "right";
           g.fillText(b.right, x0 + w, base);
           g.textAlign = "left";
@@ -652,8 +653,8 @@ function layoutResume(
       if (subText) {
         const subBase = base + 0.98 * f;
         if (draw) {
-          const ss = fit((s) => serifFont(s, true), 0.95 * f, subText, w);
-          g.font = serifFont(ss, true);
+          const ss = fit((s) => serifFont(s), 0.95 * f, subText, w);
+          g.font = serifFont(ss);
           g.fillText(subText, x0, subBase);
         }
         y = subBase + 0.3 * f;
@@ -680,7 +681,7 @@ function layoutResume(
     } else {
       // skill line: bold label, then wrapped text
       const text = compact && b.c ? b.c : b.text;
-      g.font = sansBold(0.7 * f);
+      g.font = sansBold(f);
       const label = `${b.label}:`;
       const lw = g.measureText(label).width + 0.4 * f;
       g.font = serifFont(f);
@@ -689,7 +690,7 @@ function layoutResume(
         const base = y + 0.8 * f + i * LH;
         if (!draw) return;
         if (i === 0) {
-          g.font = sansBold(0.7 * f);
+          g.font = sansBold(f);
           g.fillText(label, x0, base);
         }
         g.font = serifFont(f);
@@ -733,7 +734,7 @@ function drawLetter(
     g.drawImage(logo, ax - logoSize / 2, ay - logoSize / 2, logoSize, logoSize);
   } else {
     g.fillStyle = T.paperText;
-    g.font = `bold ${ar * 1.1}px "Instrument Serif", Georgia, serif`;
+    g.font = `700 ${ar * 1.1}px ${getFontFamily("--font-sans")}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText("HM", ax, ay);
@@ -753,26 +754,6 @@ function drawLetter(
   }
   g.fillStyle = T.paperText;
   layoutResume(g, T, colX, colW, top, lo, true, L.compact);
-
-  /* signature */
-  const sy = L.sigY * u;
-  if (signature) {
-    const w = L.sigW * u;
-    const h = (signature.height / signature.width) * w;
-    // a dark signature would vanish on the dark paper → recolour it to the ink colour
-    const src: CanvasImageSource = isDark ? tint(signature, T.paperAccent) : signature;
-    g.drawImage(src, L.sigCx * u - w / 2, sy - h / 2, w, h);
-  } else {
-    g.save();
-    g.translate(L.sigCx * u, sy);
-    g.rotate(-0.07);
-    g.font = `${(L.sigW / 2) * u}px "Mrs Saint Delafield", "Homemade Apple", cursive`;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillStyle = T.paperAccent;
-    g.fillText(SIGNATURE_FALLBACK_TEXT, 0, 0);
-    g.restore();
-  }
 
   return canvas;
 }
@@ -799,7 +780,7 @@ function drawHeadlineMask(
   canvas.height = Math.max(1, Math.round(texH * scale));
   const g = canvas.getContext("2d")!;
   g.scale(scale, scale);
-  g.font = `400 ${fs}px "Anton", "Bebas Neue", Impact, sans-serif`;
+  g.font = `700 ${fs}px ${getFontFamily("--font-sans")}`;
   g.fillStyle = "#ffffff";
   g.textAlign = "left";
   g.textBaseline = "alphabetic";
@@ -818,7 +799,7 @@ function drawHeadlineMask(
 /** Width (in em) of the widest headline row, incl. letter-spacing. */
 function widestRowEm(rows: string[]): number {
   const c = document.createElement("canvas").getContext("2d")!;
-  c.font = `400 100px "Anton", "Bebas Neue", Impact, sans-serif`;
+  c.font = `700 100px ${getFontFamily("--font-sans")}`;
   let widest = 0;
   for (const row of rows) {
     let wd = 0;
@@ -985,17 +966,7 @@ interface Refs {
 async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | null> {
   const { section, stage, host, headline } = refs;
 
-  try {
-    await Promise.all([
-      document.fonts.load('400 1em "Instrument Serif"'),
-      document.fonts.load('italic 400 1em "Instrument Serif"'),
-      document.fonts.load("400 1em Anton"),
-      document.fonts.load('400 1em "Mrs Saint Delafield"'),
-    ]);
-  } catch {
-    /* continue with whatever loaded */
-  }
-  await document.fonts.ready;
+  await whenFontsReady();
   const [logoDarkImg, logoLightImg, signatureImg] = await Promise.all([
     loadImage(LOGO_DARK_SRC),
     loadImage(LOGO_LIGHT_SRC),
@@ -1405,6 +1376,10 @@ async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | nul
 
     hlDirty = true;
     dirty = true;
+    try {
+      hlRenderer.render(hlScene, hlCamera);
+      renderer.render(scene, camera);
+    } catch {}
   };
   const unsubscribeTheme = subscribeTheme(applyTheme);
 
@@ -1682,9 +1657,14 @@ export default function ResumePage() {
         <article className="rs-flat">
           <div className="rs-flat-logo-wrap">
             <img
-              src={theme === "dark" ? LOGO_DARK_SRC : LOGO_LIGHT_SRC}
+              src={LOGO_DARK_SRC}
               alt="Hrithik HM Logo"
-              className="rs-flat-logo"
+              className="rs-flat-logo rs-logo-dark"
+            />
+            <img
+              src={LOGO_LIGHT_SRC}
+              alt="Hrithik HM Logo"
+              className="rs-flat-logo rs-logo-light"
             />
           </div>
           {RESUME.map((b, i) => {
@@ -1722,8 +1702,6 @@ export default function ResumePage() {
 /* ───────────────────────────── Styles ───────────────────────────── */
 
 const CSS = `
-@import url("https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=Mrs+Saint+Delafield&display=swap");
-
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-stopped { overflow: hidden; }
@@ -1736,12 +1714,26 @@ html.lenis, html.lenis body { height: auto; }
   background: var(--rs-bg);
   color: var(--rs-ink);
 }
+:root[data-theme="dark"] .rs-root,
 .rs-root[data-rs-theme="dark"] {
   --rs-bg: ${THEMES.dark.bg};
   --rs-ink: ${THEMES.dark.ink};
   --rs-paper: ${THEMES.dark.paper};
   --rs-paper-ink: ${THEMES.dark.paperText};
 }
+:root[data-theme="light"] .rs-root {
+  --rs-bg: ${THEMES.light.bg};
+  --rs-ink: ${THEMES.light.ink};
+  --rs-paper: #f4f4f4;
+  --rs-paper-ink: ${THEMES.light.paperText};
+}
+
+.rs-logo-dark { display: none; }
+.rs-logo-light { display: block; }
+:root[data-theme="dark"] .rs-logo-dark,
+.rs-root[data-rs-theme="dark"] .rs-logo-dark { display: block; }
+:root[data-theme="dark"] .rs-logo-light,
+.rs-root[data-rs-theme="dark"] .rs-logo-light { display: none; }
 
 .rs-section { position: relative; width: 100%; min-height: 530svh; background: var(--rs-bg); }
 
@@ -1757,7 +1749,7 @@ html.lenis, html.lenis body { height: auto; }
 }
 .rs-row {
   display: block; white-space: pre;
-  font-family: "Anton", "Bebas Neue", Impact, sans-serif;
+  font-family: var(--font-sans-stack);
   font-weight: 400;
   font-size: ${HEADLINE_FONT_VW}vw;
   line-height: ${HEADLINE_LINE_HEIGHT};
@@ -1785,7 +1777,7 @@ html.lenis, html.lenis body { height: auto; }
   clip: auto; white-space: normal;
   margin: -30svh auto 20svh; padding: 2.4rem 2rem;
   background: var(--rs-paper); color: var(--rs-paper-ink); z-index: 3;
-  font-family: "Instrument Serif", Georgia, serif; font-size: 1.05rem; line-height: 1.5;
+  font-family: var(--font-sans-stack); font-size: 1.05rem; line-height: 1.5;
   text-align: left;
 }
 .rs-flat-logo-wrap {
@@ -1795,16 +1787,16 @@ html.lenis, html.lenis body { height: auto; }
   width: 72px; height: auto;
 }
 .rs-fallback .rs-flat h2 {
-  font: 700 .78rem/1.2 Helvetica, Arial, sans-serif; text-transform: uppercase;
+  font-family: var(--font-sans-stack); font-weight: 700; font-size: 1.05rem; line-height: 1.2; text-transform: uppercase;
   margin: 1.4rem 0 .5rem; padding-bottom: .25rem;
   border-bottom: 1px solid currentColor;
 }
 .rs-fallback .rs-flat h3 {
-  font: 700 .86rem/1.3 Helvetica, Arial, sans-serif; margin: .8rem 0 .2rem;
+  font-family: var(--font-sans-stack); font-weight: 700; font-size: 1.05rem; line-height: 1.3; margin: .8rem 0 .2rem;
 }
-.rs-fallback .rs-flat h3 span { font: italic 400 1rem Georgia, serif; }
+.rs-fallback .rs-flat h3 span { font-family: var(--font-sans-stack); font-style: normal; font-weight: 400; font-size: 1rem; }
 .rs-fallback .rs-flat h3 em {
-  display: block; font: italic 400 1rem/1.3 "Instrument Serif", Georgia, serif;
+  display: block; font-family: var(--font-sans-stack); font-style: normal; font-weight: 400; font-size: 1rem; line-height: 1.3;
 }
 .rs-fallback .rs-flat p { margin: .25rem 0; }
 .rs-fallback .rs-flat p.rs-b { padding-left: .9rem; text-indent: -.9rem; }

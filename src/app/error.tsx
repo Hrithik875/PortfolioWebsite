@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import RollText from "@/components/RollText";
 
 export default function GlobalError({
   error,
@@ -30,15 +31,15 @@ export default function GlobalError({
         <div className="flex items-center gap-3">
           <button
             onClick={() => reset()}
-            className="px-6 py-3 rounded-full bg-[color:var(--text-primary)] text-[color:var(--background)] font-bold text-sm hover:opacity-80 transition-opacity active:scale-95"
+            className="px-6 py-3 rounded-full bg-[color:var(--text-primary)] text-[color:var(--background)] font-bold text-sm"
           >
-            Try again
+            <RollText>Try again</RollText>
           </button>
           <button
             onClick={() => router.push("/")}
-            className="px-6 py-3 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text-primary)] font-bold text-sm hover:opacity-80 transition-opacity active:scale-95"
+            className="px-6 py-3 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text-primary)] font-bold text-sm"
           >
-            Go home
+            <RollText>Go home</RollText>
           </button>
         </div>
       </div>

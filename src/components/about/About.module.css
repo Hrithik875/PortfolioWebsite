@@ -6,7 +6,7 @@
   z-index: 11;                 /* above the hero (z-index 10), below the next section (z-index 12) */
   height: 235vh;
   color: rgb(var(--about-fg, 240, 240, 240));
-  font-family: var(--font-about-sans), "Public Sans", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans-stack);
   font-synthesis: none;
 }
 
@@ -21,6 +21,7 @@
   height: calc(100% + var(--overlap, 35vh));
   background: rgb(var(--about-rgb, 10, 10, 10));
   will-change: transform;
+  backface-visibility: hidden;
 }
 
 /* Feather = progressive blurred spread that hangs over the hero.
@@ -70,9 +71,17 @@
 .fb2 { --b: 14px; --m0: 20%; --m1: 60%; }
 .fb3 { --b: 32px; --m0: 45%; --m1: 85%; }
 
+/* Backdrop blurs are re-computed every frame while this layer moves over the hero, and three
+   stacked ones are far too heavy for phones / touch devices. One blur layer + the tint keeps the
+   same soft dissolve at a fraction of the GPU cost. */
+@media (max-width: 1023px), (pointer: coarse) {
+  .fb1, .fb3 { display: none; }
+  .fb2 { --b: 12px; --m0: 10%; --m1: 70%; }
+}
+
 /* ── Portrait ──
    position:fixed + a scroll-scrubbed transform = the portrait is NOT part of the page flow, so its
-   motion has exactly one source (a smoothed tween) instead of "page scroll + a correction". */
+   motion has exactly one source (a scrubbed tween) instead of "page scroll + a correction". */
 .imageFixed {
   position: fixed;
   top: 0;
@@ -83,6 +92,7 @@
   pointer-events: none;
 }
 
+/* The wrapper's opacity doubles as the old "page-colour veil" (1 - veil). GSAP animates it. */
 .imageWrap {
   position: absolute;
   top: 0;
@@ -90,9 +100,14 @@
   width: 100%;
   height: var(--img-h, 120vh);
   transform: translate3d(0, 150vh, 0);  /* parked off-screen until GSAP takes over (no flash) */
-  will-change: transform;
+  opacity: calc(1 - var(--veil-from, 0.65));
+  will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 
+/* Three identical layers: sharp image (base) + two pre-blurred copies stacked on top.
+   The blur radius of the copies is STATIC; GSAP only cross-fades their opacity (GPU-only),
+   instead of animating a blur filter on a huge layer every scroll frame. */
 .imageClip {
   position: absolute;
   top: 0;
@@ -102,21 +117,27 @@
   overflow: hidden;
   background: rgb(var(--about-rgb, 10, 10, 10));
   border-radius: 14vw 0 0 14vw;          /* same radius top and bottom */
-  will-change: filter;                   /* the blur is applied to the WHOLE shape (edges included), like the reference */
 }
+
+/* Sharp layer starts hidden: the heavy blurred copy is what shows first, and a visible sharp layer
+   under it would leak its crisp edge through the blurred copy's soft edge. GSAP fades it in at the end. */
+.imageSharp {
+  opacity: 0;
+  will-change: opacity;
+}
+
+.blurMid,
+.blurHeavy {
+  pointer-events: none;
+  will-change: opacity;
+}
+/* defaults = the initial (most blurred) state, so there is no flash before JS runs */
+.blurMid   { filter: blur(var(--blur-mid, 14px)); }
+.blurHeavy { filter: blur(var(--blur-heavy, 36px)); }
 
 .image {
   object-fit: cover;
   object-position: 42% 30%;
-}
-
-/* page-colour veil: replaces "brightness" so the reveal also works on a white page */
-.veil {
-  position: absolute;
-  inset: 0;
-  background: rgb(var(--about-rgb, 10, 10, 10));
-  opacity: 0.65;
-  pointer-events: none;
 }
 
 /* ── Text ── */
@@ -129,8 +150,8 @@
 .headline {
   margin: 0 0 0 4.5vw;
   max-width: 43vw;
-  font-family: var(--font-about-sans), "Public Sans", "Helvetica Neue", Arial, sans-serif;
-  font-weight: 600;
+  font-family: var(--font-sans-stack);
+  font-weight: 300;
   font-size: clamp(2.2rem, 3.6vw, 5.4rem);
   line-height: 1.35;
   letter-spacing: -0.015em;
@@ -139,17 +160,28 @@
 
 .word {
   display: inline-block;
+  /* no permanent will-change: dozens of always-promoted layers is what choked mobile GPUs */
+}
+
+/* GPU layers only exist while a reveal is actually in progress (data-reveal is set from JS) */
+.headline[data-reveal="active"] .word,
+.textBlock[data-reveal="active"] {
   will-change: opacity, filter;
+}
+/* once fully revealed, drop the (identity) blur filter completely → no render surface left behind */
+.headline[data-reveal="done"] .word,
+.textBlock[data-reveal="done"] {
+  filter: none !important;
 }
 
 /* Italic accent. The reference loads a custom font file for this ("other" = Machine.otf), which we can't
    use, so this is the closest free match (Spectral Italic 400; stroke weight and proportions measured).
    Size: ~72px vs the 69px headline = 1.05em. */
 .serif {
-  font-family: var(--font-about-serif), "Spectral", Georgia, serif;
-  font-style: italic;
+  font-family: var(--font-sans-stack);
+  font-style: normal;
   font-weight: 600;
-  font-size: 1.05em;
+  font-size: 1em;
   line-height: 1;
   letter-spacing: -0.01em;
   color: #d20c0c;
@@ -166,12 +198,11 @@
   margin: 13vh 0 0 22.8vw;
   width: 25.4vw;
   min-width: 290px;
-  will-change: opacity, filter;
 }
 
 .paragraph {
   margin: 0;
-  font-family: var(--font-about-sans), "Public Sans", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans-stack);
   font-weight: 480;
   font-size: clamp(1rem, 1.8vw, 2.4rem);      /* fitted to the reference's paragraph line widths: 34.6px @1918 */
   line-height: 1.57;                           /* reference line pitch 54.25px */
@@ -182,51 +213,64 @@
 .info {
   display: inline-block;
   margin-top: 3.7vw;                           /* reference: 92px from last baseline to INFO cap-top @1918 */
-  font-family: var(--font-about-sans), "Public Sans", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans-stack);
   font-weight: 600;
   font-size: clamp(0.8rem, 1.14vw, 1.7rem);   /* reference: cap height 16px => 21.8px @1918 */
   line-height: 1.2;
+  --rt-lh: 1.2;
   letter-spacing: 0;
   color: rgba(var(--about-fg, 240, 240, 240), 0.86);   /* reference INFO is #cfcfcf on #f0f0f0 text */
-  transition: color 0.2s ease;
 }
-.info:hover { color: rgb(var(--about-fg, 240, 240, 240)); }
 
 @media (max-width: 1023px) {
-  .root { height: auto; padding-bottom: 80vh; }   /* black gap before the next section */
+  .root { height: auto; padding-bottom: 30vw; }   /* small breathing room before the next section (the old 80vh only made room for the image's parallax drift) */
   .content { padding-top: 28vh; }
+
+  /* No backdrop blur on mobile: just the colour tint dissolves the hero into the section. */
+  .featherBlur { display: none; }
 
   .headline {
     margin: 0 0 0 5.5vw; max-width: 89vw;
-    font-size: 6.9vw; line-height: 1.38; font-weight: 450; letter-spacing: -0.02em;
+    font-size: 6.9vw; line-height: 1.38; font-weight: 400; letter-spacing: -0.02em;
   }
-  .serif { font-weight: 400; }
+  .serif { font-weight: 600; }
   .break { display: none; }
 
   .textBlock { margin: 11vw 0 0 5.5vw; width: 89vw; min-width: 0; }
   .paragraph { font-size: 3.3vw; line-height: 1.6; font-weight: 480; letter-spacing: -0.005em; }
-  .info { font-size: 3.7vw; margin-top: 15vw; }
+  .info { font-size: 3.7vw; margin-top: 7vw; }   /* tighter: there is no parallax drift to make room for */
 
-  /* portrait: in the flow, under INFO */
+  /* Mobile reveal = opacity only (no filter). Layers are promoted only while a fade is in progress. */
+  .headline[data-reveal="active"] .word,
+  .paragraph[data-reveal="active"] { will-change: opacity; }
+
+  /* portrait: in the flow, under INFO, no parallax, no blur */
   .imageFixed {
     position: relative; top: auto; right: auto;
     width: 100%; height: auto;
-    margin-top: 3vw; padding: 0 5.5vw; box-sizing: border-box;
+    margin-top: 9vw; padding: 0 5.5vw; box-sizing: border-box;
     z-index: 1;
   }
   .imageWrap {
     position: relative; top: auto; right: auto;
     width: 100%; height: auto; aspect-ratio: 5 / 6;
     transform: none;                 /* cancels the desktop "parked off-screen" transform */
+    opacity: 0;                      /* GSAP fades it 0 → 1 with scroll (one compositor-only layer) */
+    will-change: opacity;
   }
-  .imageClip { right: 0; border-radius: 25vw 25vw 0 0; }   /* arch, square bottom */
-  .image { object-position: 50% 22%; }                      /* tune so the face is framed like the reference */
+  /* The arch is applied to the <img> itself instead of an overflow:hidden + border-radius wrapper:
+     a rounded clip around a fading layer forces an extra mask pass on every frame of the fade. */
+  .imageClip { right: 0; overflow: visible; background: none; border-radius: 0; }
+  .imageSharp { opacity: 1; will-change: auto; }            /* the only layer on mobile: always the sharp image */
+  .blurMid, .blurHeavy { display: none; }                   /* pre-blurred copies are desktop-only */
+  .image { border-radius: 25vw 25vw 0 0; object-position: 50% 22%; }   /* arch, square bottom; tune so the face is framed like the reference */
 }
 
 @media (prefers-reduced-motion: reduce) {
   .feather { display: none; }
-  .veil { opacity: 0 !important; }
-  .imageClip { filter: none !important; }
+  .blurMid, .blurHeavy { display: none; }
+  .imageSharp { opacity: 1 !important; visibility: visible !important; }
+  .imageWrap { opacity: 1 !important; }
 }
 @media (prefers-reduced-motion: reduce) and (min-width: 1024px) {
   .imageFixed { position: absolute; top: 0; height: 100%; }

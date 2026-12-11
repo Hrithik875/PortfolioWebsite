@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, CheckCircle2, ShieldCheck, Briefcase } from "lucide-react";
 import { EXPERIENCE_ITEMS, LENS_DETAILS } from "@/data/portfolio-data";
+import RollText from "@/components/RollText";
 
 export default function ExperiencePage() {
   return (
@@ -12,9 +13,9 @@ export default function ExperiencePage() {
       <div className="mb-14">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors mb-6"
+          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] mb-6"
         >
-          <ArrowLeft size={14} /> Back to Home
+          <ArrowLeft size={14} /> <RollText>Back to Home</RollText>
         </Link>
         <span className="text-xs font-bold uppercase tracking-[0.2em] text-[color:var(--text-secondary)] block mb-1">
           Career Engagements &amp; Timeline
@@ -79,9 +80,9 @@ export default function ExperiencePage() {
                 <div className="pt-4 border-t border-[color:var(--border)]">
                   <Link
                     href={item.link}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--text-primary)] hover:opacity-75 transition-opacity"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--text-primary)]"
                   >
-                    <span>View associated case study / methodology</span>
+                    <span><RollText>View associated case study / methodology</RollText></span>
                     <ArrowUpRight size={14} />
                   </Link>
                 </div>

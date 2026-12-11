@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PROFILE } from "@/data/portfolio-data";
+import RollText from "@/components/RollText";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -36,9 +37,9 @@ export default function PrivacyPolicyPage() {
       <div className="mx-auto max-w-4xl">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors mb-6"
+          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] mb-6"
         >
-          <ArrowLeft size={14} /> Back to Home
+          <ArrowLeft size={14} /> <RollText>Back to Home</RollText>
         </Link>
         <p className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-[color:var(--text-secondary)]">
           Legal
