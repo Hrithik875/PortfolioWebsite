@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import SafeCanvas from '@/components/SafeCanvas';
 import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/NeonReveal';
 import { getCardTexture, repaintCards } from '@/lib/cardTextures';
-import { SnapshotRegistrar, useMenuPaused } from '@/lib/snapshot';
+import { useMenuPaused } from '@/lib/freezePage';
 import Avatar from './Avatar';
 import { T } from '@/lib/aboutContent';
 import s from './gallery.module.css';
@@ -262,7 +262,7 @@ export default function ProjectGallery() {
   }, []);
 
   return (
-    <section ref={root} className={s.root} data-gallery data-preview="gallery">
+    <section ref={root} className={s.root} data-gallery>
       <div className={`${s.sticky} screen-full`}>
         <h2 className={s.srOnly}>Each project is a chance to learn, experiment and push my limits.</h2>
           <div ref={neonWrap} className={s.neon}>
@@ -282,8 +282,8 @@ export default function ProjectGallery() {
             onContextRestored={repaintCards}
             dpr={[1, 1.5]}
             camera={{ fov: 25 }}
+            resize={{ offsetSize: true, scroll: false }}
           >
-            <SnapshotRegistrar name="gallery" />
             <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
             <directionalLight position={[2, 3, 4]} intensity={1.8} />
             <directionalLight position={[-3, 2, -3]} intensity={1.2} />

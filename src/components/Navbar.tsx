@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import ClockOverlay from "@/components/ClockOverlay";
-import { getCurrent3DSection, setMenuPaused, takeSnapshot } from "@/lib/snapshot";
+import { freezePage, setMenuPaused, unfreezePage } from "@/lib/freezePage";
 import { repaintCards } from "@/lib/cardTextures";
 import { ThemeToggleIcon } from "@/components/ThemeToggleIcon";
 import { Logo } from "@/components/Logo";
@@ -565,10 +565,7 @@ export function Navbar() {
   const [clockOpen, setClockOpen] = useState(false); // full-screen clock (phones / tablets)
   const clockOpenRef = useRef(false);
   clockOpenRef.current = clockOpen;
-  const hiddenShellRef = useRef<HTMLElement | null>(null); // page hidden (not pushed) while the clock or 3D snapshot is the "current page"
-  const [menuShot, setMenuShot] = useState<string | null>(null);
-  const menuShotRef = useRef<string | null>(null);
-  const previewCardRef = useRef<HTMLDivElement | null>(null);
+  const hiddenShellRef = useRef<HTMLElement | null>(null); // page hidden (not pushed) while the clock is the "current page"
 
   const { resolvedTheme } = useTheme();
   const toggleTheme = useThemeSwitch();
@@ -890,97 +887,72 @@ export function Navbar() {
       bodyTouchAction: body.style.touchAction,
     };
 
-    if (el && (clockOpenRef.current || menuShotRef.current)) {
-      // The CLOCK or a 3D snapshot is the current preview: don't transform/clip the page shell
-      // (which would break sticky/pinned canvases). Just hide it while the menu is open.
+    setMenuPaused(true);
+
+    if (el && clockOpenRef.current) {
+      // The CLOCK is the current page: don't push / raise the contact page. Just hide it so only
+      // the clock (pushed back by applyShell) is visible in front of the menu layer.
       el.dataset.prevVisibility = el.style.visibility;
       el.style.visibility = "hidden";
       hiddenShellRef.current = el;
       shellRef.current = null; // applyShell then leaves the shell alone
+      root.style.overflow = "hidden";
+      root.style.touchAction = "none";
+      body.style.overflow = "hidden";
+      body.style.touchAction = "none";
     } else if (el) {
-      const rect = el.getBoundingClientRect();
       shellGeo.current = {
-        top: rect.top + sy,
-        h: rect.height,
+        top: 0,
+        h: window.innerHeight,
         sy,
         vw: window.innerWidth,
         vh: window.innerHeight,
       };
-      if (getComputedStyle(el).position === "static") el.style.position = "relative";
-      el.style.zIndex = "45"; // above the green layer (z-40), below the header (z-50)
-      el.style.backgroundColor = "var(--background)";
-      el.style.touchAction = "none";
+      freezePage();
+      el.style.zIndex = "50"; // above .menu-backdrop (z-40), below MenuLinks & Navbar (z-60)
       el.style.willChange = "transform";
       shellRef.current = el;
-
-      // Transparent blocker overlay: intercepts all clicks/touches so page contents cannot be interacted with
-      let overlay = el.querySelector("#page-shell-overlay") as HTMLElement | null;
-      if (!overlay) {
-        overlay = document.createElement("div");
-        overlay.id = "page-shell-overlay";
-        overlay.setAttribute("aria-label", "Close menu");
-        overlay.style.position = "absolute";
-        overlay.style.inset = "0";
-        overlay.style.zIndex = "99999";
-        overlay.style.cursor = "pointer";
-        overlay.style.touchAction = "none";
-        overlay.style.background = "transparent";
-
-        const handleClose = (e: Event) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setIsMobileMenuOpen(false);
-        };
-        overlay.addEventListener("click", handleClose, true);
-        overlay.addEventListener("touchend", handleClose, { passive: false });
-        overlay.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
-        el.appendChild(overlay);
-      }
     }
-    // Lock scrolling on mobile completely
-    root.style.overflow = "hidden";
-    root.style.touchAction = "none";
-    body.style.overflow = "hidden";
-    body.style.touchAction = "none";
     shellActiveRef.current = true;
   }, []);
 
   /* One frame: p = 0 (closed) .. 1 (open). */
   const applyShell = useCallback((p: number) => {
     const layer = menuLayerRef.current;
-    if (layer) layer.style.opacity = clamp01(p / 0.25).toFixed(3); // frosted glass fades in almost immediately
+    if (layer) layer.style.opacity = clamp01(p / 0.25).toFixed(3);
 
-    /* Push the full-screen clock or 3D snapshot card back exactly like the page (same scale, shift and corner radius) */
-    const previewTarget = clockOpenRef.current
-      ? document.getElementById("clock-overlay-push")
-      : previewCardRef.current;
-    if (previewTarget) {
+    /* Push the full-screen clock back when clock is open */
+    const clock = clockOpenRef.current ? document.getElementById("clock-overlay-push") : null;
+    if (clock) {
       if (p <= 0.001) {
-        previewTarget.style.transform = "";
-        previewTarget.style.transformOrigin = "";
-        previewTarget.style.clipPath = "";
+        clock.style.transform = "";
+        clock.style.transformOrigin = "";
+        clock.style.clipPath = "";
       } else {
         const cs = 1 - (1 - PAGE_SCALE) * p;
         const ctx = -PAGE_SHIFT * window.innerWidth * p;
         const cr = (PAGE_RADIUS * p) / cs;
-        previewTarget.style.transformOrigin = "50% 50%";
-        previewTarget.style.transform = `translate3d(${ctx.toFixed(2)}px,0,0) scale(${cs.toFixed(4)})`;
-        previewTarget.style.clipPath = `inset(0px round ${cr.toFixed(2)}px)`;
+        clock.style.transformOrigin = "50% 50%";
+        clock.style.transform = `translate3d(${ctx.toFixed(2)}px,0,0) scale(${cs.toFixed(4)})`;
+        clock.style.clipPath = `inset(0px round ${cr.toFixed(2)}px)`;
       }
     }
 
     const el = shellRef.current;
     if (!el || !shellActiveRef.current) return;
+    if (p <= 0.001) {
+      el.style.transform = "";
+      el.style.transformOrigin = "";
+      el.style.clipPath = "";
+      return;
+    }
     const g = shellGeo.current;
     const s = 1 - (1 - PAGE_SCALE) * p;
     const tx = -PAGE_SHIFT * g.vw * p; // negative = to the LEFT
     const r = (PAGE_RADIUS * p) / s; // radius lives in page space, so divide by the scale
-    // Clip the (possibly very tall) page to exactly the slice that is on screen, with rounded corners.
-    const clipTop = g.sy - g.top;
-    const clipBottom = g.h - (clipTop + g.vh);
-    el.style.transformOrigin = `50% ${(clipTop + g.vh / 2).toFixed(2)}px`;
+    el.style.transformOrigin = "50% 50%";
     el.style.transform = `translate3d(${tx.toFixed(2)}px,0,0) scale(${s.toFixed(4)})`;
-    el.style.clipPath = `inset(${clipTop.toFixed(2)}px 0px ${clipBottom.toFixed(2)}px 0px round ${r.toFixed(2)}px)`;
+    el.style.clipPath = `inset(0px round ${r.toFixed(2)}px)`;
   }, []);
 
   /* Put the page back exactly as it was and unlock scrolling. */
@@ -988,58 +960,38 @@ export function Navbar() {
     const el = shellRef.current;
     const sv = shellSaved.current;
 
-    // Un-hide the page if it was only hidden (clock / 3D snapshot mode)
+    // Un-hide the page if it was only hidden (clock mode)
     const hidden = hiddenShellRef.current;
     if (hidden) {
       hidden.style.visibility = hidden.dataset.prevVisibility ?? "";
       delete hidden.dataset.prevVisibility;
       hiddenShellRef.current = null;
-    }
-
-    if (menuShotRef.current) {
-      menuShotRef.current = null;
-      setMenuShot(null);
-      setMenuPaused(false);
-      repaintCards();
+      if (sv) {
+        document.documentElement.style.overflow = sv.htmlOverflow;
+        document.documentElement.style.touchAction = sv.htmlTouchAction;
+        document.body.style.overflow = sv.bodyOverflow;
+        document.body.style.touchAction = sv.bodyTouchAction;
+      }
     }
 
     if (el) {
-      const overlay = el.querySelector("#page-shell-overlay");
-      if (overlay) overlay.remove();
-    }
-    if (el && sv) {
+      el.classList.remove("is-menu-open");
       el.style.transform = "";
       el.style.transformOrigin = "";
       el.style.clipPath = "";
       el.style.willChange = "";
-      el.style.position = sv.position;
-      el.style.zIndex = sv.zIndex;
-      el.style.backgroundColor = sv.backgroundColor;
-      el.style.touchAction = sv.touchAction;
-      el.style.pointerEvents = sv.pointerEvents;
+      el.style.zIndex = sv?.zIndex ?? "";
+      unfreezePage();
     }
-    if (sv) {
-      document.documentElement.style.overflow = sv.htmlOverflow;
-      document.documentElement.style.touchAction = sv.htmlTouchAction;
-      document.body.style.overflow = sv.bodyOverflow;
-      document.body.style.touchAction = sv.bodyTouchAction;
-    }
+
+    setMenuPaused(false);
+    repaintCards();
     shellRef.current = null;
     shellSaved.current = null;
     shellActiveRef.current = false;
   }, []);
 
   const openMenu = useCallback(() => {
-    if (window.innerWidth < 768 && !clockOpenRef.current) {
-      const section = getCurrent3DSection();
-      const shot = section ? takeSnapshot(section) : null;
-      menuShotRef.current = shot;
-      setMenuShot(shot);
-      if (shot) setMenuPaused(true);
-    } else {
-      menuShotRef.current = null;
-      setMenuShot(null);
-    }
     setMenuMounted(true);
     setIsMobileMenuOpen(true);
   }, []);
@@ -1328,6 +1280,7 @@ export function Navbar() {
       // Begin on the NEXT frame: the browser first paints the prepared + promoted page layer,
       // so the first animation frames don't also pay for layout, promotion and rasterisation.
       raf = requestAnimationFrame(() => {
+        shellRef.current?.classList.add("is-menu-open");
         menuCtl.current = animate(MENU_P, 1, {
           duration: fast ? 0.01 : MENU_OPEN_S,
           ease: MENU_EASE,
@@ -1434,6 +1387,12 @@ export function Navbar() {
   const navLinks = NAV_LINKS;
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (shellActiveRef.current) {
+      menuCtl.current?.stop();
+      MENU_P.set(0);
+      restoreShell();
+      setMenuMounted(false);
+    }
     setIsMobileMenuOpen(false);
     progRef.current = true;
     if (progTimeout.current) clearTimeout(progTimeout.current);
@@ -1546,7 +1505,7 @@ export function Navbar() {
       {/* ═══ Mobile: header bar (logo left, theme + hamburger right).
           The glass lives on its own layer so it can fade out while the menu is open,
           and the content uses theme text color over the frosted liquid glass. ═══ */}
-      <div className="min-[1009px]:hidden fixed top-0 left-0 w-full z-50 px-3 pt-3 pointer-events-none">
+      <div className="min-[1009px]:hidden fixed top-0 left-0 w-full z-[60] px-3 pt-3 pointer-events-none">
         <div
           ref={mobileBarRef}
           data-lg={glassTheme}
@@ -1887,42 +1846,27 @@ export function Navbar() {
         </button>
       </div>
 
-      {/* ═══ Mobile 3D snapshot preview card (replaces transforming #page-shell on 3D sections) ═══ */}
-      {menuMounted && menuShot && (
-        <div
-          ref={previewCardRef}
-          onClick={closeMenu}
-          className="preview-card fixed inset-0 z-[45] min-[1009px]:hidden overflow-hidden cursor-pointer"
-          style={{
-            background:
-              glassTheme === "dark"
-                ? "radial-gradient(120% 60% at 50% 0%, #c0104a, #2a0418 55%, #000)"
-                : "#fff",
-            touchAction: "none",
-          }}
-          aria-label="Close menu"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={menuShot} alt="" className="h-full w-full object-cover" />
-        </div>
-      )}
+      {/* ═══ Mobile menu backdrop: fully opaque, sits behind #page-shell (z-50) ═══ */}
+      <div
+        onClick={closeMenu}
+        className="menu-backdrop z-40 min-[1009px]:hidden"
+        style={{
+          visibility: menuMounted ? "visible" : "hidden",
+          pointerEvents: menuOpen ? "auto" : "none",
+        }}
+        aria-hidden="true"
+      />
 
-      {/* ═══ Mobile menu: frosted liquid glass layer that sits BEHIND the shrinking page.
-          Items are right-aligned (mirror of the reference) and slide in from the right. ═══ */}
+      {/* ═══ Mobile menu links: transparent container sitting ABOVE #page-shell (z-60) ═══ */}
       <div
         ref={menuLayerRef}
         data-lg={glassTheme}
-        className="lg-ink fixed inset-0 z-40 min-[1009px]:hidden overflow-hidden"
+        className="lg-ink fixed inset-0 z-[60] min-[1009px]:hidden overflow-hidden pointer-events-none"
         style={{
           opacity: 0,
           visibility: menuMounted ? "visible" : "hidden",
           willChange: "opacity",
-          background: menuBg,
-          borderLeft: glassTheme === "dark" ? "1px solid rgba(255, 255, 255, 0.12)" : "1px solid rgba(0, 0, 0, 0.08)",
-          boxShadow:
-            glassTheme === "dark"
-              ? "inset 1px 0 0 rgba(255,255,255,0.1), inset 0 1px 0 rgba(255,255,255,0.15)"
-              : "inset 1px 0 0 rgba(255,255,255,0.6), inset 0 1px 0 rgba(255,255,255,0.8)",
+          background: "transparent",
           touchAction: "none",
         }}
         aria-hidden={!menuOpen}
@@ -1930,11 +1874,11 @@ export function Navbar() {
         <nav
           ref={menuNavRef}
           aria-label="Mobile navigation"
-          className="absolute inset-0 flex flex-col items-end pr-7"
+          className="absolute inset-0 flex flex-col items-end pr-7 pointer-events-none"
           style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 112px)" }}
         >
           {/* Group 1: main pages */}
-          <div className="flex flex-col items-end">
+          <div className="flex flex-col items-end pointer-events-auto">
             {navLinks.map((link, i) => {
               const Icon = MENU_ICONS[link.name];
               const isActive = pathname === link.href || (link.href !== "/" && pathname.startsWith(link.href));

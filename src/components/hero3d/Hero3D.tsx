@@ -5,7 +5,7 @@ import { CustomEase } from 'gsap/CustomEase';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import SafeCanvas from '@/components/SafeCanvas';
 import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/NeonReveal';
-import { SnapshotRegistrar, useMenuPaused } from '@/lib/snapshot';
+import { useMenuPaused } from '@/lib/freezePage';
 import Avatar from './Avatar';
 import s from './hero3d.module.css';
 
@@ -144,7 +144,7 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
   }, []);
 
   return (
-    <section ref={section} className={s.hero} data-preview="hero">
+    <section ref={section} className={s.hero}>
       <div ref={pin} className={`${s.pin} screen-full`}>
         <div ref={neonWrap} className={s.neon}>
           <NeonReveal
@@ -179,8 +179,8 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
             frameloop={done || menuPaused ? 'never' : 'always'}
             dpr={touch ? [1, 1.25] : [1, 1.5]}
             camera={{ fov: 25 }}
+            resize={{ offsetSize: true, scroll: false }}
           >
-            <SnapshotRegistrar name="hero" />
             <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
             <directionalLight position={[2, 3, 4]} intensity={1.8} />
             <directionalLight position={[-3, 2, -3]} intensity={1.2} />
