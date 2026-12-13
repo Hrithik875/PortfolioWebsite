@@ -1,9 +1,10 @@
 'use client';
-import { Suspense, useEffect, useMemo, useRef, useState, MutableRefObject } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Newsreader } from 'next/font/google';
 import gsap from 'gsap';
 import * as THREE from 'three';
+import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/NeonReveal';
 import Avatar from './Avatar';
 import { T } from '@/lib/aboutContent';
 import s from './gallery.module.css';
@@ -171,13 +172,31 @@ function Warmup() {
 export default function ProjectGallery() {
   const root = useRef<HTMLElement>(null);
   const cover = useRef<HTMLDivElement>(null);
+  const neonWrap = useRef<HTMLDivElement>(null);
+  const neonRef = useRef<NeonRevealHandle>(null);
+  const neonTriggered = useRef(false);
   const p = useRef(0);
   const avatar = useRef(0.92);
   const bg = useRef('rgb(0, 0, 0)');
   const fg = useRef('rgb(240, 240, 240)');
   const noLayer = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  const [neonActive, setNeonActive] = useState(false);
   const [sans, setSans] = useState('');
+
+  const currentTheme = useSyncExternalStore(
+    (onStoreChange) => {
+      const observer = new MutationObserver(onStoreChange);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      });
+      return () => observer.disconnect();
+    },
+    () => document.documentElement.getAttribute('data-theme') || 'dark',
+    () => 'dark'
+  );
+  const isLight = currentTheme === 'light';
 
   useEffect(() => {
     const el = root.current!;
@@ -211,6 +230,17 @@ export default function ProjectGallery() {
       p.current = now;
       avatar.current = lerp(0.92, 0.34, clamp(now / 0.18, 0, 1)); // the zoom, in reverse
       cover.current!.style.opacity = String(1 - clamp(now / 0.03, 0, 1));
+      if (neonWrap.current) {
+        neonWrap.current.style.opacity = String(clamp((now - 0.17) / 0.03, 0, 1));
+      }
+      if (now >= 0.18 && !neonTriggered.current) {
+        neonTriggered.current = true;
+        setNeonActive(true);
+        neonRef.current?.replay();
+      } else if (now < 0.05 && neonTriggered.current) {
+        neonTriggered.current = false;
+        setNeonActive(false);
+      }
     };
     gsap.ticker.add(tick);
     return () => { gsap.ticker.remove(tick); mo.disconnect(); view.disconnect(); };
@@ -220,6 +250,16 @@ export default function ProjectGallery() {
     <section ref={root} className={s.root} data-gallery>
       <div className={s.sticky}>
         <h2 className={s.srOnly}>Each project is a chance to learn, experiment and push my limits.</h2>
+          <div ref={neonWrap} className={s.neon}>
+            <NeonReveal
+              ref={neonRef}
+              {...NEON_SETTINGS}
+              trigger="manual"
+              flicker={0}
+              paused={!neonActive || !visible}
+              backgroundColor={isLight ? '#ffffff' : '#000000'}
+            />
+          </div>
           <Canvas className={s.canvas} frameloop={visible ? 'always' : 'never'} dpr={[1, 2]} camera={{ fov: 25 }}>
             <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
             <directionalLight position={[2, 3, 4]} intensity={1.8} />

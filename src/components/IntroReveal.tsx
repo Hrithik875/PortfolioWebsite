@@ -8,7 +8,7 @@ import { useIntro } from "@/context/IntroContext";
 import { useTheme } from "@/components/ThemeProvider";
 // import { IntroHeroSvg } from "./IntroHeroSvg";
 import { useHeroScroll } from "./useHeroScroll";
-import NeonReveal, { type NeonRevealHandle } from "@/components/NeonReveal";
+import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from "@/components/NeonReveal";
 import HalftoneReveal, { type HalftoneRevealHandle } from "@/components/HalftoneReveal/HalftoneReveal";
 import { getFontFamily, whenFontsReady } from "@/lib/fonts-ready";
 import "./IntroReveal.css";
@@ -593,15 +593,8 @@ export function IntroReveal({ introOnly = false }: { introOnly?: boolean } = {})
           {/* <div className="hero-shapes-wrapper"><IntroHeroSvg /></div> */}
           <NeonReveal
             ref={neonRef}
+            {...NEON_SETTINGS}
             trigger={neonAutoPlay ? "mount" : "manual"}
-            direction="right"
-            revealDuration={2600}
-            glow={0.8}
-            mirrored
-            hum={0.8}
-            flicker={0.75}
-            cornerBlur={1}
-            dpr={1}
             backgroundColor={isLight ? "#ffffff" : "#000000"}
           />
         </div>

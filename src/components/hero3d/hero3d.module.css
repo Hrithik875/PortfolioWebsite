@@ -20,7 +20,7 @@
 .stage { position: absolute; inset: 0; touch-action: pan-y; pointer-events: none; }
 @media (pointer: coarse) { .stage { pointer-events: auto; } }
 .cover { position: absolute; inset: 0; background: var(--hero-bg); opacity: 0; pointer-events: none; }
-@media (orientation: portrait) { .title { top: 12svh; } }
+@media (max-width: 768px), (orientation: portrait) { .title { top: 22svh; } }
 @media (prefers-reduced-motion: reduce) {
   .titleLine1 { display: none; }
   .titleLine2 .charInner { transform: translateY(0%); }

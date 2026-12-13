@@ -4,7 +4,7 @@ import { Canvas } from '@react-three/fiber';
 import gsap from 'gsap';
 import { CustomEase } from 'gsap/CustomEase';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import NeonReveal, { type NeonRevealHandle } from '@/components/NeonReveal';
+import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/NeonReveal';
 import Avatar from './Avatar';
 import s from './hero3d.module.css';
 
@@ -155,15 +155,8 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
         <div ref={neonWrap} className={s.neon}>
           <NeonReveal
             ref={neonRef}
+            {...NEON_SETTINGS}
             trigger="manual"
-            direction="right"
-            revealDuration={2600}
-            glow={0.8}
-            mirrored
-            hum={0.8}
-            flicker={0.75}
-            cornerBlur={1}
-            dpr={1}
             paused={!start || !onScreen || done}
             backgroundColor={isLight ? '#ffffff' : '#000000'}
           />

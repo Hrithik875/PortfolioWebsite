@@ -42,6 +42,53 @@ import React, {
 export type NeonDirection = "down" | "up" | "left" | "right";
 export type NeonEasing = "out" | "smooth" | "gentle" | "linear";
 
+export const NEON_DESKTOP_SETTINGS = {
+  direction: "down",
+  revealDuration: 2600,
+  /** Tube length as a fraction of the edge (0.1 – 1) */
+  length: 0.65,
+  /** How far the light spreads across the screen (0.1 – 3) */
+  reach: 0.4,
+  /** Beam brightness / wash multiplier (0.05 – 3) */
+  spill: 0.4,
+  /** Soft halo around the tube (0 – 3) */
+  glow: 0.8,
+  intensity: 0.8,
+  inset: 1,
+  mirrored: true,
+  hum: 0.8,
+  flicker: 0.75,
+  cornerBlur: 1,
+  dpr: 1,
+  colors: ["#FFD3A8", "#FF4D6D"] as [string, string],
+  lightColors: ["#D6004C", "#FF5C84", "#FFC38B"] as [string, string, string],
+} satisfies Partial<NeonRevealProps>;
+
+export const NEON_MOBILE_SETTINGS = {
+  direction: "down",
+  revealDuration: 2600,
+  /** Tube length as a fraction of the edge (0.1 – 1) */
+  length: 0.65,
+  /** How far the light spreads across the screen (0.1 – 3) */
+  reach: 0.8,
+  /** Beam brightness / wash multiplier (0.05 – 3) */
+  spill: 0.8,
+  /** Soft halo around the tube (0 – 3) */
+  glow: 0.8,
+  intensity: 0.8,
+  inset: 1,
+  mirrored: true,
+  hum: 0.8,
+  flicker: 0.75,
+  cornerBlur: 1,
+  dpr: 1,
+  colors: ["#FFD3A8", "#FF4D6D"] as [string, string],
+  lightColors: ["#D6004C", "#FF5C84", "#FFC38B"] as [string, string, string],
+} satisfies Partial<NeonRevealProps>;
+
+/** Shared prop spread; NeonReveal resolves NEON_DESKTOP_SETTINGS vs NEON_MOBILE_SETTINGS automatically */
+export const NEON_SETTINGS: Partial<NeonRevealProps> = {};
+
 export interface NeonRevealHandle {
   replay: () => void;
 }
@@ -284,6 +331,7 @@ uniform float u_level;
 uniform float u_sc;
 uniform float u_left;
 uniform float u_right;
+uniform float u_horiz;
 uniform float u_glow;
 uniform float u_beam;
 uniform float u_reach;
@@ -373,6 +421,11 @@ vec3 inkRamp(float l) {
 void main() {
   vec2 p = gl_FragCoord.xy / u_dpr;
   p.y = u_res.y - p.y;
+  vec2 res = u_res;
+  if (u_horiz > 0.5) {
+    p = vec2(u_res.y - p.y, p.x);
+    res = u_res.yx;
+  }
 
   bool isLight = u_light > 0.5;
 
@@ -382,13 +435,13 @@ void main() {
   float ay = abs(yp);
 
   float xl = p.x - u_inset;
-  float xr = (u_res.x - u_inset) - p.x;
+  float xr = (res.x - u_inset) - p.x;
 
   // ---- corner feather ----
   float fadeRange = u_cornerBlur * 0.22;
-  float halfH = u_res.y * 0.5;
+  float halfH = res.y * 0.5;
   float topDist  = p.y / halfH;
-  float botDist  = (u_res.y - p.y) / halfH;
+  float botDist  = (res.y - p.y) / halfH;
   float minTB = min(topDist, botDist);
   float vFade = smoothstep(0.0, fadeRange, minTB);
 
@@ -439,7 +492,7 @@ void main() {
   for (int k = 0; k < 2; k++) {
     float present = (k == 0) ? u_left : u_right;
     if (present < 0.5) continue;
-    float dxa = abs(p.x - ((k == 0) ? u_inset : (u_res.x - u_inset)));
+    float dxa = abs(p.x - ((k == 0) ? u_inset : (res.x - u_inset)));
     if (dxa > TUBE_MAX) continue;  // aura profile is black beyond this
 
     float over = max(0.0, ay - hhLit);
@@ -509,7 +562,7 @@ const KICK_MS = 420;
 type Phase = "off" | "run" | "cut";
 const UNIFORMS = [
   "u_res", "u_dpr", "u_inset", "u_yc", "u_full", "u_lit", "u_level", "u_sc",
-  "u_left", "u_right", "u_glow", "u_beam", "u_reach", "u_hair", "u_cornerBlur",
+  "u_left", "u_right", "u_horiz", "u_glow", "u_beam", "u_reach", "u_hair", "u_cornerBlur",
   "u_bg", "u_light", "u_inkCore", "u_inkGlow", "u_inkHot", "u_cmat", "u_lut",
 ] as const;
 
@@ -519,15 +572,15 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
     lightColors = [DEFAULT_CORE, DEFAULT_GLOW, DEFAULT_HOT],
     backgroundColor = "#000000ff",
     neonBase = "#000000",
-    direction = "right",
+    direction = "up",
     trigger = "mount",
     glow = 1,
-    spill = 0.85,
-    reach = 0.85,
+    spill = 1,
+    reach = 1,
     intensity = 0.85,
     inset = 1,
     length,
-    mirrored = true,
+    mirrored = false,
     hum, // undefined → 1 on desktop, 0 on small devices
     interactive = true,
     scrollThreshold = 0.3,
@@ -706,13 +759,14 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
   const draw = (dtMs: number): boolean => {
     const s = S.current;
     const P = propsRef.current;
+    const dev = s.small ? NEON_MOBILE_SETTINGS : NEON_DESKTOP_SETTINGS;
     const gl = s.gl;
     if (!gl || !s.program || !s.w || !s.h || gl.isContextLost()) return false;
 
     if (!P.paused) s.clock += dtMs;
 
     // dark-mode palette
-    const cols = P.colors ?? colors;
+    const cols = P.colors ?? dev.colors;
     const colKey = `${cols[0]}|${cols[1]}`;
     if (colKey !== s.cachedColorsKey) {
       s.cachedColorsKey = colKey;
@@ -722,7 +776,7 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
     }
 
     // light-mode palette
-    const inks = P.lightColors ?? lightColors;
+    const inks = P.lightColors ?? dev.lightColors;
     const hotColor = inks[2] ?? DEFAULT_HOT;
     const inkKey = `${inks[0]}|${inks[1]}|${hotColor}`;
     if (inkKey !== s.cachedInkKey) {
@@ -744,20 +798,24 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
     const isLightSurface = luminance(bgRGB) > 0.35;
 
     const D = P.revealDelay ?? 0;
-    const T = Math.max(50, P.revealDuration ?? 2600);
+    const T = Math.max(50, P.revealDuration ?? dev.revealDuration);
     const ease = EASE[P.easing ?? "out"] ?? EASE.out;
-    const flickerAmt = clamp(P.flicker ?? 1);
+    const flickerAmt = clamp(P.flicker ?? dev.flicker);
 
     const defaultLen = 0.6;
     let targetLen = defaultLen;
-    const lenProp = P.length ?? length;
+    const lenProp = P.length ?? dev.length;
     if (typeof lenProp === "number") {
       targetLen = lenProp;
     } else if (lenProp && typeof lenProp === "object") {
-      targetLen = (s.small ? lenProp.mobile : lenProp.desktop) ?? defaultLen;
+      const lp = lenProp as { mobile?: number; desktop?: number };
+      targetLen = (s.small ? lp.mobile : lp.desktop) ?? defaultLen;
     }
 
-    const fullLen = s.h * clamp(targetLen, 0.1, 1);
+    const dir = P.direction ?? dev.direction;
+    const isHoriz = dir === "up" || dir === "down";
+    const span = isHoriz ? s.w : s.h;
+    const fullLen = span * clamp(targetLen, 0.1, 1);
     const sparkLen = Math.min(SPARK_PX, fullLen);
 
     let lit = 0;
@@ -838,7 +896,7 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
     let level = s.level;
 
     // slow breathing at steady state (off by default on small devices)
-    const humProp = P.hum ?? hum;
+    const humProp = P.hum ?? dev.hum;
     const humAmt = s.reduced ? 0 : clamp(humProp ?? (s.small || s.soft ? 0 : 1), 0, 3);
     if (humAmt > 0) {
       const tsec = s.clock / 1000;
@@ -847,10 +905,9 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
     }
 
     const dprNow = s.dpr;
-    const isMirrored = P.mirrored !== false;
-    const dir = P.direction ?? direction;
-    const left = isMirrored || dir !== "left" ? 1 : 0;
-    const right = isMirrored || dir === "left" ? 1 : 0;
+    const isMirrored = P.mirrored ?? dev.mirrored;
+    const left = isMirrored || (isHoriz ? dir === "up" : dir === "right") ? 1 : 0;
+    const right = isMirrored || (isHoriz ? dir === "down" : dir === "left") ? 1 : 0;
 
     const REF_TUBE = 680;
 
@@ -861,22 +918,23 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
     const u = s.uniforms;
     gl.uniform2f(u.u_res, s.w, s.h);
     gl.uniform1f(u.u_dpr, dprNow);
-    gl.uniform1f(u.u_inset, P.inset ?? inset);
-    gl.uniform1f(u.u_yc, s.h * 0.5);
+    gl.uniform1f(u.u_inset, P.inset ?? dev.inset);
+    gl.uniform1f(u.u_yc, span * 0.5);
     gl.uniform1f(u.u_full, fullLen);
     gl.uniform1f(u.u_lit, lit);
     gl.uniform1f(u.u_level, clamp(level, 0, 1.5));
     gl.uniform1f(u.u_sc, Math.max(0.05, fullLen / REF_TUBE));
     gl.uniform1f(u.u_left, left);
     gl.uniform1f(u.u_right, right);
-    gl.uniform1f(u.u_glow, clamp(P.glow ?? glow, 0, 3));
+    gl.uniform1f(u.u_horiz, isHoriz ? 1 : 0);
+    gl.uniform1f(u.u_glow, clamp(P.glow ?? dev.glow, 0, 3));
     gl.uniform1f(
       u.u_beam,
-      Math.log10(Math.max(1e-3, (P.intensity ?? intensity) * clamp(P.spill ?? spill, 0.05, 3)))
+      Math.log10(Math.max(1e-3, (P.intensity ?? dev.intensity) * clamp(P.spill ?? dev.spill, 0.05, 3)))
     );
-    gl.uniform1f(u.u_reach, clamp(P.reach ?? reach, 0.1, 3));
+    gl.uniform1f(u.u_reach, clamp(P.reach ?? dev.reach, 0.1, 3));
     gl.uniform1f(u.u_hair, 1);
-    gl.uniform1f(u.u_cornerBlur, clamp(P.cornerBlur ?? 1, 0, 1));
+    gl.uniform1f(u.u_cornerBlur, clamp(P.cornerBlur ?? dev.cornerBlur, 0, 1));
     gl.uniform3f(u.u_bg, bgRGB[0], bgRGB[1], bgRGB[2]);
     gl.uniform1f(u.u_light, isLightSurface ? 1 : 0);
     gl.uniform3f(u.u_inkCore, s.cachedInkCore[0], s.cachedInkCore[1], s.cachedInkCore[2]);
@@ -979,7 +1037,8 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
         0.25,
         1
       );
-      const d = Math.min(window.devicePixelRatio || 1, P.dpr ?? 1) * scale;
+      const dev = s.small ? NEON_MOBILE_SETTINGS : NEON_DESKTOP_SETTINGS;
+      const d = Math.min(window.devicePixelRatio || 1, P.dpr ?? dev.dpr) * scale;
       const cw = Math.max(1, Math.round(w * d));
       const ch = Math.max(1, Math.round(h * d));
       s.w = w;
