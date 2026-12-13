@@ -1,9 +1,9 @@
 'use client';
-import { Component, ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import gsap from 'gsap';
 import { CustomEase } from 'gsap/CustomEase';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import SafeCanvas from '@/components/SafeCanvas';
 import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/NeonReveal';
 import Avatar from './Avatar';
 import s from './hero3d.module.css';
@@ -14,14 +14,6 @@ ScrollTrigger.config({ ignoreMobileResize: true });
 
 const LINE_1 = 'hey there!';
 const LINE_2 = 'I’m Hrithik M';
-
-/** if WebGL or the model fails, drop only the model; the page keeps working */
-class ModelBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(error: Error) { console.error('Hero3D model failed:', error); }
-  render() { return this.state.failed ? null : this.props.children; }
-}
 
 const SCROLL_SCREENS = 3.5; // how long the hero stays pinned (also see Hero3DLoader)
 const range = (p: number, a: number, b: number) => gsap.utils.clamp(0, 1, (p - a) / (b - a));
@@ -180,16 +172,19 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
           </h1>
         </div>
         <div className={s.stage} data-hero-stage>
-          <ModelBoundary>
-          <Canvas frameloop={onScreen && !done ? 'always' : 'never'} dpr={touch ? [1, 1.25] : [1, 1.5]} camera={{ fov: 25 }}>
+          <SafeCanvas
+            poster={<div className="h-full w-full" aria-hidden="true" />}
+            frameloop={done ? 'never' : 'always'}
+            dpr={touch ? [1, 1.25] : [1, 1.5]}
+            camera={{ fov: 25 }}
+          >
             <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
             <directionalLight position={[2, 3, 4]} intensity={1.8} />
             <directionalLight position={[-3, 2, -3]} intensity={1.2} />
             <Suspense fallback={null}>
               <Avatar start={start} progress={progress} onArrive={() => setArrived(true)} layer={layer} bg={bg} onMissClick={handleMissClick} />
             </Suspense>
-          </Canvas>
-          </ModelBoundary>
+          </SafeCanvas>
         </div>
         <div ref={cover} className={s.cover} />
       </div>

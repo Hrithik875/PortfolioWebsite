@@ -194,8 +194,13 @@ export default function Avatar({ start, progress, onArrive, layer, bg, onMissCli
 
     const nodes = [head, ...eyes, ...arm];
     nodes.forEach((n) => (n.userData.rest ??= n.quaternion.clone()));
-    return { head, eyes, glasses, arm, finger, faces, nodes, unit, base, lenses, lensMat, hw, hh, chest, chestX, bottom, top: bottom + 1.55 * unit };
+    return { head, eyes, glasses, arm, finger, faces, nodes, unit, base, lenses, lensMat, blackMat: black, hw, hh, chest, chestX, bottom, top: bottom + 1.55 * unit };
   }, [scene, animations]);
+
+  useEffect(() => () => {
+    rig.blackMat.dispose();
+    rig.lensMat.dispose();
+  }, [rig]);
 
   const { mixer, clips } = useMemo(() => {
     const mixer = new THREE.AnimationMixer(scene);

@@ -1,9 +1,10 @@
 'use client';
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, MutableRefObject } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Newsreader } from 'next/font/google';
 import gsap from 'gsap';
 import * as THREE from 'three';
+import SafeCanvas from '@/components/SafeCanvas';
 import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/NeonReveal';
 import Avatar from './Avatar';
 import { T } from '@/lib/aboutContent';
@@ -73,6 +74,10 @@ function Ring({ p }: { p: MutableRefObject<number> }) {
     for (let i = 0; i < pos.count; i++) pos.setZ(i, -0.3 * pos.getX(i) ** 2); // curved panel
     return { geo, maps: PROJECTS.map((pr, i) => projectTexture(pr.color, i, pr.src)) };
   }, []);
+  useEffect(() => () => {
+    geo.dispose();
+    maps.forEach((m) => m.dispose());
+  }, [geo, maps]);
 
   useFrame(({ camera, size }) => {
     const cam = camera as THREE.PerspectiveCamera;
@@ -260,7 +265,12 @@ export default function ProjectGallery() {
               backgroundColor={isLight ? '#ffffff' : '#000000'}
             />
           </div>
-          <Canvas className={s.canvas} frameloop={visible ? 'always' : 'never'} dpr={[1, 2]} camera={{ fov: 25 }}>
+          <SafeCanvas
+            className={s.canvas}
+            poster={<div className="h-full w-full" aria-hidden="true" />}
+            dpr={[1, 1.5]}
+            camera={{ fov: 25 }}
+          >
             <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
             <directionalLight position={[2, 3, 4]} intensity={1.8} />
             <directionalLight position={[-3, 2, -3]} intensity={1.2} />
@@ -274,7 +284,7 @@ export default function ProjectGallery() {
               <Ring p={p} />
               {sans && <Words p={p} fg={fg} sans={sans} />}
             </Suspense>
-          </Canvas>
+          </SafeCanvas>
         <div ref={cover} className={s.cover} />
       </div>
     </section>
