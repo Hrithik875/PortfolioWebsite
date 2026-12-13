@@ -130,7 +130,7 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
           trigger: section.current,
           pin: pin.current,
           start: 'top top',
-          end: () => `+=${window.innerHeight * SCROLL_SCREENS}`,
+          end: () => `+=${(pin.current?.offsetHeight || window.innerHeight) * SCROLL_SCREENS}`,
           scrub: touch ? true : 0.5, // no lag behind the finger
           anticipatePin: 1,
           invalidateOnRefresh: true,
@@ -151,7 +151,7 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
 
   return (
     <section ref={section} className={s.hero}>
-      <div ref={pin} className={s.pin}>
+      <div ref={pin} className={`${s.pin} screen-full`}>
         <div ref={neonWrap} className={s.neon}>
           <NeonReveal
             ref={neonRef}
@@ -161,7 +161,7 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
             backgroundColor={isLight ? '#ffffff' : '#000000'}
           />
         </div>
-        <div ref={layer} className={s.layer}>
+        <div ref={layer} className={`${s.layer} screen-visible`}>
           <h1 className={s.title} aria-label="hey there! I’m Hrithik M">
             <span ref={title1Ref} className={`${s.titleLine} ${s.titleLine1}`} aria-hidden="true">
               {LINE_1.split('').map((ch, i) => (

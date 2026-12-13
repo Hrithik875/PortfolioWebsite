@@ -223,7 +223,7 @@ export default function ProjectGallery() {
       const r = el.getBoundingClientRect();
       const stage = el.firstElementChild as HTMLElement;
       const target = clamp(-r.top / (r.height - stage.offsetHeight || 1), 0, 1);
-      const onScreen = r.top < window.innerHeight && r.bottom > 0;
+      const onScreen = r.top < Math.max(window.innerHeight, stage.offsetHeight) && r.bottom > 0;
       const next = onScreen && now >= 0 ? THREE.MathUtils.damp(now, target, follow, delta / 1000) : target;
       if (Math.abs(next - now) < 0.00001) return;
       now = next;
@@ -248,7 +248,7 @@ export default function ProjectGallery() {
 
   return (
     <section ref={root} className={s.root} data-gallery>
-      <div className={s.sticky}>
+      <div className={`${s.sticky} screen-full`}>
         <h2 className={s.srOnly}>Each project is a chance to learn, experiment and push my limits.</h2>
           <div ref={neonWrap} className={s.neon}>
             <NeonReveal

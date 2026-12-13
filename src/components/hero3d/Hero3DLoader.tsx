@@ -6,7 +6,7 @@ import { useIntro } from "@/context/IntroContext";
 const Hero3D = dynamic(() => import("./Hero3D"), {
   ssr: false,
   // holds the hero's space while loading, so the next section can't jump up
-  loading: () => <div style={{ height: "350svh" }} />,
+  loading: () => <div style={{ height: "350lvh" }} />,
 });
 
 export function Hero3DLoader() {

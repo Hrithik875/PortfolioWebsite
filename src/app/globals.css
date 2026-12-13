@@ -107,6 +107,26 @@
     touch-action: pan-x pan-y;
   }
 
+  /* Scene layer: always the LARGEST viewport (bars hidden) */
+  .screen-full {
+    height: 100vh;
+    height: 100lvh;
+  }
+
+  /* UI layer: only the VISIBLE area, so nothing hides behind the toolbar */
+  .screen-visible {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100svh;
+    height: 100dvh;
+    pointer-events: none;
+  }
+  .screen-visible > * {
+    pointer-events: auto;
+  }
+
   body {
     background-color: transparent;
     color: var(--text-primary);

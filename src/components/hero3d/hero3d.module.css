@@ -1,12 +1,12 @@
 /* the section sits above the next one, which waits underneath (negative margin) */
-.hero { position: relative; z-index: 30; margin-bottom: -100svh; pointer-events: none; --hero-bg: #fff; color: #000; }
+.hero { position: relative; z-index: 30; margin-bottom: -100vh; margin-bottom: -100lvh; pointer-events: none; --hero-bg: #fff; color: #000; }
 :global(html:not([data-theme="light"])) .hero { --hero-bg: #000; color: #fff; }
-.pin { position: relative; width: 100%; height: 100svh; overflow: hidden; background: var(--hero-bg); }
+.pin { position: relative; width: 100%; overflow: hidden; background: var(--hero-bg); }
 .neon { position: absolute; inset: 0; pointer-events: auto; }
-.layer { position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none; }
+.layer { transform-origin: 0 0; z-index: 10; }
 .title {
   position: absolute; inset: var(--title-top, 16svh) 0 auto; margin: 0; display: grid; text-align: center;
-  font-family: inherit; font-weight: 800; line-height: 1; letter-spacing: -0.04em;
+  font-family: inherit; font-weight: 800; line-height: 1; letter-spacing: -0.04em; pointer-events: none;
 }
 .titleLine {
   grid-area: 1 / 1; white-space: nowrap; font-size: clamp(2.4rem, 11.5vw, 12rem);
