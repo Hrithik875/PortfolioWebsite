@@ -6,6 +6,8 @@ import gsap from 'gsap';
 import * as THREE from 'three';
 import SafeCanvas from '@/components/SafeCanvas';
 import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/NeonReveal';
+import { getCardTexture, repaintCards } from '@/lib/cardTextures';
+import { SnapshotRegistrar, useMenuPaused } from '@/lib/snapshot';
 import Avatar from './Avatar';
 import { T } from '@/lib/aboutContent';
 import s from './gallery.module.css';
@@ -32,18 +34,18 @@ function projectTexture(color: string, i: number, src?: string) {
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }
-  const c = document.createElement('canvas');
-  c.width = 560; c.height = 400;
-  const x = c.getContext('2d')!;
-  x.fillStyle = color; x.fillRect(0, 0, 560, 400);
-  x.fillStyle = '#c9ced6'; x.fillRect(90, 300, 380, 16);
-  x.fillStyle = '#111'; x.fillRect(125, 80, 310, 215);
-  x.fillStyle = color; x.fillRect(137, 92, 286, 190);
-  x.fillStyle = '#fff'; x.font = '600 40px sans-serif'; x.textAlign = 'center';
-  x.fillText(`Project ${i + 1}`, 280, 200);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  return getCardTexture(`project-${i}-${color}`, (x, w, h) => {
+    const sx = w / 560, sy = h / 400;
+    x.save();
+    x.scale(sx, sy);
+    x.fillStyle = color; x.fillRect(0, 0, 560, 400);
+    x.fillStyle = '#c9ced6'; x.fillRect(90, 300, 380, 16);
+    x.fillStyle = '#111'; x.fillRect(125, 80, 310, 215);
+    x.fillStyle = color; x.fillRect(137, 92, 286, 190);
+    x.fillStyle = '#fff'; x.font = '600 40px sans-serif'; x.textAlign = 'center';
+    x.fillText(`Project ${i + 1}`, 280, 200);
+    x.restore();
+  });
 }
 
 /** drawn at the exact on-screen pixel size, so nothing gets resampled */
@@ -76,8 +78,7 @@ function Ring({ p }: { p: MutableRefObject<number> }) {
   }, []);
   useEffect(() => () => {
     geo.dispose();
-    maps.forEach((m) => m.dispose());
-  }, [geo, maps]);
+  }, [geo]);
 
   useFrame(({ camera, size }) => {
     const cam = camera as THREE.PerspectiveCamera;
@@ -188,6 +189,15 @@ export default function ProjectGallery() {
   const [visible, setVisible] = useState(false);
   const [neonActive, setNeonActive] = useState(false);
   const [sans, setSans] = useState('');
+  const menuPaused = useMenuPaused();
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') repaintCards();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   const currentTheme = useSyncExternalStore(
     (onStoreChange) => {
@@ -252,7 +262,7 @@ export default function ProjectGallery() {
   }, []);
 
   return (
-    <section ref={root} className={s.root} data-gallery>
+    <section ref={root} className={s.root} data-gallery data-preview="gallery">
       <div className={`${s.sticky} screen-full`}>
         <h2 className={s.srOnly}>Each project is a chance to learn, experiment and push my limits.</h2>
           <div ref={neonWrap} className={s.neon}>
@@ -261,16 +271,19 @@ export default function ProjectGallery() {
               {...NEON_SETTINGS}
               trigger="manual"
               flicker={0}
-              paused={!neonActive || !visible}
+              paused={!neonActive || !visible || menuPaused}
               backgroundColor={isLight ? '#ffffff' : '#000000'}
             />
           </div>
           <SafeCanvas
             className={s.canvas}
             poster={<div className="h-full w-full" aria-hidden="true" />}
+            frameloop={menuPaused ? 'never' : 'always'}
+            onContextRestored={repaintCards}
             dpr={[1, 1.5]}
             camera={{ fov: 25 }}
           >
+            <SnapshotRegistrar name="gallery" />
             <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
             <directionalLight position={[2, 3, 4]} intensity={1.8} />
             <directionalLight position={[-3, 2, -3]} intensity={1.2} />

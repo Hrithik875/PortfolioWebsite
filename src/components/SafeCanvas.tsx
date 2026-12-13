@@ -29,12 +29,16 @@ class Boundary extends Component<
   }
 }
 
-type Props = Omit<CanvasProps, "fallback"> & { poster: ReactNode };
+type Props = Omit<CanvasProps, "fallback"> & {
+  poster: ReactNode;
+  onContextRestored?: () => void;
+};
 
 export default function SafeCanvas({
   poster,
   children,
   onCreated,
+  onContextRestored,
   frameloop = "always",
   ...props
 }: Props) {
@@ -85,7 +89,10 @@ export default function SafeCanvas({
                   e.preventDefault();
                   setLost(true);
                 });
-                el.addEventListener("webglcontextrestored", () => setLost(false));
+                el.addEventListener("webglcontextrestored", () => {
+                  setLost(false);
+                  onContextRestored?.();
+                });
                 onCreated?.(state);
               }}
             >

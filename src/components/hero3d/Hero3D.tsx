@@ -5,6 +5,7 @@ import { CustomEase } from 'gsap/CustomEase';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import SafeCanvas from '@/components/SafeCanvas';
 import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/NeonReveal';
+import { SnapshotRegistrar, useMenuPaused } from '@/lib/snapshot';
 import Avatar from './Avatar';
 import s from './hero3d.module.css';
 
@@ -33,6 +34,7 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
   const [onScreen, setOnScreen] = useState(true);
   const [done, setDone] = useState(false); // scrolled past: stop rendering
   const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
+  const menuPaused = useMenuPaused();
   const title1Ref = useRef<HTMLSpanElement>(null);
   const title2Ref = useRef<HTMLSpanElement>(null);
 
@@ -142,14 +144,14 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
   }, []);
 
   return (
-    <section ref={section} className={s.hero}>
+    <section ref={section} className={s.hero} data-preview="hero">
       <div ref={pin} className={`${s.pin} screen-full`}>
         <div ref={neonWrap} className={s.neon}>
           <NeonReveal
             ref={neonRef}
             {...NEON_SETTINGS}
             trigger="manual"
-            paused={!start || !onScreen || done}
+            paused={!start || !onScreen || done || menuPaused}
             backgroundColor={isLight ? '#ffffff' : '#000000'}
           />
         </div>
@@ -174,10 +176,11 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
         <div className={s.stage} data-hero-stage>
           <SafeCanvas
             poster={<div className="h-full w-full" aria-hidden="true" />}
-            frameloop={done ? 'never' : 'always'}
+            frameloop={done || menuPaused ? 'never' : 'always'}
             dpr={touch ? [1, 1.25] : [1, 1.5]}
             camera={{ fov: 25 }}
           >
+            <SnapshotRegistrar name="hero" />
             <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
             <directionalLight position={[2, 3, 4]} intensity={1.8} />
             <directionalLight position={[-3, 2, -3]} intensity={1.2} />

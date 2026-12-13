@@ -18,6 +18,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import ClockOverlay from "@/components/ClockOverlay";
+import { getCurrent3DSection, setMenuPaused, takeSnapshot } from "@/lib/snapshot";
+import { repaintCards } from "@/lib/cardTextures";
 import { ThemeToggleIcon } from "@/components/ThemeToggleIcon";
 import { Logo } from "@/components/Logo";
 import { m, animate, useMotionValue, Variants } from "framer-motion";
@@ -563,7 +565,10 @@ export function Navbar() {
   const [clockOpen, setClockOpen] = useState(false); // full-screen clock (phones / tablets)
   const clockOpenRef = useRef(false);
   clockOpenRef.current = clockOpen;
-  const hiddenShellRef = useRef<HTMLElement | null>(null); // page hidden (not pushed) while the clock is the "current page"
+  const hiddenShellRef = useRef<HTMLElement | null>(null); // page hidden (not pushed) while the clock or 3D snapshot is the "current page"
+  const [menuShot, setMenuShot] = useState<string | null>(null);
+  const menuShotRef = useRef<string | null>(null);
+  const previewCardRef = useRef<HTMLDivElement | null>(null);
 
   const { resolvedTheme } = useTheme();
   const toggleTheme = useThemeSwitch();
@@ -885,9 +890,9 @@ export function Navbar() {
       bodyTouchAction: body.style.touchAction,
     };
 
-    if (el && clockOpenRef.current) {
-      // The CLOCK is the current page: don't push / raise the contact page. Just hide it so only
-      // the clock (pushed back by applyShell) is visible in front of the menu layer.
+    if (el && (clockOpenRef.current || menuShotRef.current)) {
+      // The CLOCK or a 3D snapshot is the current preview: don't transform/clip the page shell
+      // (which would break sticky/pinned canvases). Just hide it while the menu is open.
       el.dataset.prevVisibility = el.style.visibility;
       el.style.visibility = "hidden";
       hiddenShellRef.current = el;
@@ -945,20 +950,22 @@ export function Navbar() {
     const layer = menuLayerRef.current;
     if (layer) layer.style.opacity = clamp01(p / 0.25).toFixed(3); // frosted glass fades in almost immediately
 
-    /* Push the full-screen clock back exactly like the page (same scale, shift and corner radius) */
-    const clock = document.getElementById("clock-overlay-push");
-    if (clock) {
+    /* Push the full-screen clock or 3D snapshot card back exactly like the page (same scale, shift and corner radius) */
+    const previewTarget = clockOpenRef.current
+      ? document.getElementById("clock-overlay-push")
+      : previewCardRef.current;
+    if (previewTarget) {
       if (p <= 0.001) {
-        clock.style.transform = "";
-        clock.style.transformOrigin = "";
-        clock.style.clipPath = "";
+        previewTarget.style.transform = "";
+        previewTarget.style.transformOrigin = "";
+        previewTarget.style.clipPath = "";
       } else {
         const cs = 1 - (1 - PAGE_SCALE) * p;
         const ctx = -PAGE_SHIFT * window.innerWidth * p;
         const cr = (PAGE_RADIUS * p) / cs;
-        clock.style.transformOrigin = "50% 50%";
-        clock.style.transform = `translate3d(${ctx.toFixed(2)}px,0,0) scale(${cs.toFixed(4)})`;
-        clock.style.clipPath = `inset(0px round ${cr.toFixed(2)}px)`;
+        previewTarget.style.transformOrigin = "50% 50%";
+        previewTarget.style.transform = `translate3d(${ctx.toFixed(2)}px,0,0) scale(${cs.toFixed(4)})`;
+        previewTarget.style.clipPath = `inset(0px round ${cr.toFixed(2)}px)`;
       }
     }
 
@@ -981,12 +988,19 @@ export function Navbar() {
     const el = shellRef.current;
     const sv = shellSaved.current;
 
-    // Un-hide the page if it was only hidden (clock mode)
+    // Un-hide the page if it was only hidden (clock / 3D snapshot mode)
     const hidden = hiddenShellRef.current;
     if (hidden) {
       hidden.style.visibility = hidden.dataset.prevVisibility ?? "";
       delete hidden.dataset.prevVisibility;
       hiddenShellRef.current = null;
+    }
+
+    if (menuShotRef.current) {
+      menuShotRef.current = null;
+      setMenuShot(null);
+      setMenuPaused(false);
+      repaintCards();
     }
 
     if (el) {
@@ -1016,6 +1030,16 @@ export function Navbar() {
   }, []);
 
   const openMenu = useCallback(() => {
+    if (window.innerWidth < 768 && !clockOpenRef.current) {
+      const section = getCurrent3DSection();
+      const shot = section ? takeSnapshot(section) : null;
+      menuShotRef.current = shot;
+      setMenuShot(shot);
+      if (shot) setMenuPaused(true);
+    } else {
+      menuShotRef.current = null;
+      setMenuShot(null);
+    }
     setMenuMounted(true);
     setIsMobileMenuOpen(true);
   }, []);
@@ -1862,6 +1886,26 @@ export function Navbar() {
           </span>
         </button>
       </div>
+
+      {/* ═══ Mobile 3D snapshot preview card (replaces transforming #page-shell on 3D sections) ═══ */}
+      {menuMounted && menuShot && (
+        <div
+          ref={previewCardRef}
+          onClick={closeMenu}
+          className="preview-card fixed inset-0 z-[45] min-[1009px]:hidden overflow-hidden cursor-pointer"
+          style={{
+            background:
+              glassTheme === "dark"
+                ? "radial-gradient(120% 60% at 50% 0%, #c0104a, #2a0418 55%, #000)"
+                : "#fff",
+            touchAction: "none",
+          }}
+          aria-label="Close menu"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={menuShot} alt="" className="h-full w-full object-cover" />
+        </div>
+      )}
 
       {/* ═══ Mobile menu: frosted liquid glass layer that sits BEHIND the shrinking page.
           Items are right-aligned (mirror of the reference) and slide in from the right. ═══ */}
