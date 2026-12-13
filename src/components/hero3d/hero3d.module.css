@@ -5,7 +5,7 @@
 .neon { position: absolute; inset: 0; pointer-events: auto; }
 .layer { position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none; }
 .title {
-  position: absolute; inset: 16svh 0 auto; margin: 0; display: grid; text-align: center;
+  position: absolute; inset: var(--title-top, 16svh) 0 auto; margin: 0; display: grid; text-align: center;
   font-family: inherit; font-weight: 800; line-height: 1; letter-spacing: -0.04em;
 }
 .titleLine {
@@ -20,7 +20,7 @@
 .stage { position: absolute; inset: 0; touch-action: pan-y; pointer-events: none; }
 @media (pointer: coarse) { .stage { pointer-events: auto; } }
 .cover { position: absolute; inset: 0; background: var(--hero-bg); opacity: 0; pointer-events: none; }
-@media (max-width: 768px), (orientation: portrait) { .title { top: 22svh; } }
+@media (max-width: 768px), (orientation: portrait) { .title { top: var(--title-top, 18svh); } }
 @media (prefers-reduced-motion: reduce) {
   .titleLine1 { display: none; }
   .titleLine2 .charInner { transform: translateY(0%); }

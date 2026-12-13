@@ -414,6 +414,21 @@ export default function Avatar({ start, progress, onArrive, layer, bg, onMissCli
     cam.clearViewOffset();
     cam.updateMatrixWorld();
 
+    if (layer.current && !outro) {
+      if (W < H) {
+        const hairTopPx = (1 - (rig.base.h + 0.35 * rig.unit - rig.bottom) / (2 * dist * tan)) * H;
+        const navPx = Math.max(64, H * 0.085);
+        const titleH = (layer.current.firstElementChild as HTMLElement | null)?.offsetHeight ?? 48;
+        const topPx = Math.round(Math.max(navPx, navPx + (hairTopPx - navPx - titleH) * 0.5));
+        const val = `${topPx}px`;
+        if (layer.current.style.getPropertyValue('--title-top') !== val) {
+          layer.current.style.setProperty('--title-top', val);
+        }
+      } else if (layer.current.style.getPropertyValue('--title-top')) {
+        layer.current.style.removeProperty('--title-top');
+      }
+    }
+
     // zoom: magnify the whole picture (model + text) into one lens
     let k = 1, tx = 0, ty = 0;
     if (zoom > 0) {
