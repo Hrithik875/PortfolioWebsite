@@ -40,7 +40,7 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
   const [techReady, setTechReady] = useState(false); // reveal finished
   const [warm, setWarm] = useState(false); // canvas has painted at least one frame
   const [techLive, setTechLive] = useState(true);
-  const [tech, setTech] = useState({ px: 0, ls: -0.04, dx: 0, dy: 0 }); // measured from the real HTML text
+  const [tech, setTech] = useState({ px: 0, xs: [] as number[], base: 0 }); // glyph x positions + baseline, read from the real HTML text
   const techBox = useRef<HTMLDivElement>(null);
   const menuPaused = useMenuPaused();
   const title1Ref = useRef<HTMLSpanElement>(null);
@@ -59,7 +59,7 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
     () => 'dark'
   );
   const isLight = currentTheme === 'light';
-  const techMounted = techArm && techLive && !menuPaused && tech.px > 0; // canvas exists (hidden until ready)
+  const techMounted = techArm && techLive && !menuPaused && tech.px > 0 && tech.xs.length > 0; // canvas exists (hidden until ready)
   const techShow = techReady && techMounted && warm; // canvas visible + HTML line hidden: one commit, no gap
 
   // let the freshly mounted canvas paint two frames before it replaces the HTML text (no blank flash)
@@ -94,50 +94,38 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
       .to(chars1, { y: '100%', duration: 0.5, stagger: 0.03 }, 1.6)
       .to(chars2, { y: '0%', duration: 0.7, stagger: 0.04 }, 2.2);
     const end = tl.duration();
-    tl.call(() => setTechArm(true), [], Math.max(0, end - 0.4)).call(() => setTechReady(true), [], end);
+    const techDelay = 0.6; // brief settle pause after letter-reveal before TechText starts
+    tl.call(() => setTechArm(true), [], Math.max(0, end + techDelay - 0.4))
+      .call(() => setTechReady(true), [], end + techDelay);
 
     return () => {
       tl.kill();
     };
   }, [arrived]);
 
-  // Match the canvas text to the HTML text by measuring the HTML itself (size, spacing, centre x and y)
+  // Read the HTML line's real glyph positions and baseline and hand them to TechText, so the canvas letters
+  // land exactly where the HTML letters are (no font-metric guessing, no kerning differences).
   useEffect(() => {
-    const box = techBox.current, line = title2Ref.current, h1 = box?.parentElement;
-    if (!box || !line || !h1) return;
+    const box = techBox.current, line = title2Ref.current;
+    if (!box || !line) return;
     let raf = 0;
+    const q = (v: number) => Math.round(v * 4) / 4;
     const sync = () => {
       const l = layer.current;
       if (l && Math.abs(l.getBoundingClientRect().width / (l.offsetWidth || 1) - 1) > 0.01) return; // zoomed: skip
-      const cs = getComputedStyle(box);
-      const px = parseFloat(cs.fontSize);
+      const px = parseFloat(getComputedStyle(box).fontSize);
       const chars = line.querySelectorAll<HTMLElement>(`.${s.char}`);
-      if (!px || !chars.length) return;
-      const c = document.createElement('canvas').getContext('2d');
-      if (!c) return;
-      c.font = `800 ${px}px ${cs.fontFamily}`;
-      if ('letterSpacing' in c) c.letterSpacing = '0px';
-      const m = c.measureText(LINE_2);
-      const a = chars[0].getBoundingClientRect();
-      const b = chars[chars.length - 1].getBoundingClientRect();
-      let ls = (b.right - a.left - m.width) / (chars.length * px); // spacing that gives the HTML's exact width
-      if (!Number.isFinite(ls) || ls < -0.3 || ls > 0.2) ls = -0.04;
-      // the HTML baseline, read from a zero-size inline-block that sits on it
+      if (!px || chars.length !== LINE_2.length) return;
+      // baseline = bottom of a zero-size inline-block that sits on the line's baseline
       const probe = document.createElement('span');
       probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
       line.appendChild(probe);
       const baseline = probe.getBoundingClientRect().bottom;
       line.removeChild(probe);
-      const hb = h1.getBoundingClientRect();
-      const dx = (a.left + b.right) / 2 - (hb.left + hb.right) / 2 - (ls * px) / 2;
-      // TechText centres the ink box vertically; move it onto the HTML text's ink centre
-      const inkMid = baseline - hb.top - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-      const dy = inkMid - (box.offsetTop + box.offsetHeight / 2);
-      const next = {
-        px: Math.round(px), ls: Math.round(ls * 1e4) / 1e4,
-        dx: Math.round(dx * 2) / 2, dy: Number.isFinite(dy) ? Math.round(dy * 2) / 2 : 0,
-      };
-      setTech(p => (p.px === next.px && p.ls === next.ls && p.dx === next.dx && p.dy === next.dy ? p : next));
+      const bb = box.getBoundingClientRect();
+      const xs = Array.from(chars, (c: HTMLElement) => q(c.getBoundingClientRect().left - bb.left));
+      const next = { px: Math.round(px), xs, base: q(baseline - bb.top) };
+      setTech(p => (p.px === next.px && p.base === next.base && p.xs.join() === next.xs.join() ? p : next));
     };
     const onResize = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(sync); };
     sync();
@@ -319,13 +307,15 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
                 </span>
               ))}
             </span>
-            <div ref={techBox} className={`${s.tech} ${techShow ? s.techShow : ''}`} style={{ transform: `translate(${tech.dx}px, ${tech.dy}px)` }} aria-hidden="true">
+            <div ref={techBox} className={`${s.tech} ${techShow ? s.techShow : ''}`} aria-hidden="true">
               {techMounted && (
                 <TechText
                   text={LINE_2}
                   fontWeight={800}
                   fontSize={tech.px}
-                  letterSpacing={tech.ls}
+                  letterSpacing={-0.04}
+                  glyphX={tech.xs}
+                  baseline={tech.base}
                   align="center"
                   color="currentColor"
                   accentColor="currentColor"

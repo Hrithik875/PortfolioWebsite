@@ -59,6 +59,13 @@ export interface TechTextProps {
   intro?: 'none' | 'type' | 'assemble' | 'metrics';
   introDuration?: number;
   guides?: boolean;
+  /**
+   * Optional exact pen-x of every character of `text` (by index, in container pixels). When given, the
+   * glyphs are drawn at these positions instead of the component's own measured layout (no auto-fit).
+   */
+  glyphX?: number[] | null;
+  /** Optional exact baseline y in container pixels. When given, replaces the vertically-centred baseline. */
+  baseline?: number | null;
   className?: string;
   style?: CSSProperties;
 }
@@ -122,6 +129,8 @@ const TechText = ({
   intro = 'none',
   introDuration = 2,
   guides = false,
+  glyphX = null,
+  baseline: baselineY = null,
   className = '',
   style
 }: TechTextProps) => {
@@ -157,7 +166,9 @@ const TechText = ({
       clickKick,
       intro,
       introDuration,
-      guides
+      guides,
+      glyphX,
+      baseline: baselineY
     };
     wakeRef.current();
   });
@@ -273,6 +284,8 @@ const TechText = ({
         s.dashGap,
         s.strokeWidth,
         s.lineStyle,
+        s.glyphX ? s.glyphX.join(',') : '',
+        s.baseline ?? '',
         width,
         height,
         dpr
@@ -288,11 +301,14 @@ const TechText = ({
       const probe = scratchCtx;
       setFont(probe, s, s.fontSize);
       let m = probe.measureText(s.text);
-      const fit = Math.min(
-        1,
-        (width * 0.9) / Math.max(m.actualBoundingBoxLeft + m.actualBoundingBoxRight, 1),
-        (height * 0.66) / Math.max(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, 1)
-      );
+      // with explicit glyph positions the text is drawn 1:1, so it must not be auto-scaled to fit
+      const fit = s.glyphX
+        ? 1
+        : Math.min(
+            1,
+            (width * 0.9) / Math.max(m.actualBoundingBoxLeft + m.actualBoundingBoxRight, 1),
+            (height * 0.66) / Math.max(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, 1)
+          );
       const size = s.fontSize * fit;
       setFont(probe, s, size);
       m = probe.measureText(s.text);
@@ -302,7 +318,7 @@ const TechText = ({
       const start =
         s.align === 'left' ? margin : s.align === 'right' ? width - margin - inkWidth : (width - inkWidth) / 2;
       const x = start + m.actualBoundingBoxLeft;
-      const baseline = (height - inkHeight) / 2 + m.actualBoundingBoxAscent;
+      const baseline = s.baseline ?? (height - inkHeight) / 2 + m.actualBoundingBoxAscent;
       const xHeight = baseline - probe.measureText('x').actualBoundingBoxAscent;
       const capHeight = baseline - probe.measureText('H').actualBoundingBoxAscent;
       const ascender = baseline - probe.measureText('d').actualBoundingBoxAscent;
@@ -341,7 +357,7 @@ const TechText = ({
       chars.forEach((char, i) => {
         prefix += char;
         const own = probe.measureText(char);
-        const gx = x + probe.measureText(prefix).width - own.width;
+        const gx = s.glyphX?.[i] ?? x + probe.measureText(prefix).width - own.width;
         if (!char.trim()) return;
         const base = {
           char,
@@ -368,6 +384,10 @@ const TechText = ({
           dashes: sprite(s, next, base, true, ink)
         });
       });
+      if (s.glyphX && glyphs.length) {
+        next.left = Math.min(...glyphs.map(g => g.box.x1));
+        next.right = Math.max(...glyphs.map(g => g.box.x2));
+      }
       if (dragging >= 0 && glyphs[dragging]?.index !== previous[dragging]?.index) dragging = -1;
       if (frame.index >= 0 && glyphs[frame.index]?.char !== previous[frame.index]?.char) frame.index = -1;
       return next;
