@@ -5,11 +5,12 @@
 .neon { position: absolute; inset: 0; z-index: 0; pointer-events: auto; }
 .layer { transform-origin: 0 0; z-index: 1; }
 .title {
+  --title-size: clamp(2.4rem, 11.5vw, 12rem);
   position: absolute; inset: var(--title-top, 16svh) 0 auto; margin: 0; display: grid; text-align: center;
   font-family: inherit; font-weight: 800; line-height: 1; letter-spacing: -0.04em; pointer-events: none;
 }
 .titleLine {
-  grid-area: 1 / 1; white-space: nowrap; font-size: clamp(2.4rem, 11.5vw, 12rem);
+  grid-area: 1 / 1; white-space: nowrap; font-size: var(--title-size);
 }
 .char {
   position: relative; display: inline-block; vertical-align: top; overflow: hidden;
@@ -17,6 +18,15 @@
 .charInner {
   position: relative; display: inline-block; transform: translateY(100%); will-change: transform;
 }
+/* TechText overlay for line 2: same font-size as the HTML text, centred on its line box (4em tall so dragged
+   letters have room), out of grid flow.
+   It stays hidden until the reveal finishes, then swaps with the HTML line in a single frame (no crossfade). */
+.tech {
+  position: absolute; left: 0; right: 0; top: -1.5em; height: 4em; font-size: var(--title-size);
+  font-weight: 800; pointer-events: none; opacity: 0;
+}
+.techShow { opacity: 1; }
+.techOn { opacity: 0; }
 .stage { position: absolute; inset: 0; z-index: 2; touch-action: pan-y; pointer-events: none; }
 @media (pointer: coarse) { .stage { pointer-events: auto; } }
 .cover { position: absolute; inset: 0; z-index: 3; background: var(--hero-bg); opacity: 0; pointer-events: none; }

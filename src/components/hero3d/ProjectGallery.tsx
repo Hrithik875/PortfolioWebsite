@@ -1,7 +1,6 @@
 'use client';
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Newsreader } from 'next/font/google';
 import gsap from 'gsap';
 import * as THREE from 'three';
 import SafeCanvas from '@/components/SafeCanvas';
@@ -9,10 +8,8 @@ import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/N
 import { getCardTexture, repaintCards } from '@/lib/cardTextures';
 import { useMenuPaused } from '@/lib/freezePage';
 import Avatar from './Avatar';
-import { T } from '@/lib/aboutContent';
 import s from './gallery.module.css';
 
-const serif = Newsreader({ subsets: ['latin'], style: 'italic', weight: '400' });
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
 // add src: '/projects/x.jpg' (about 7:5) to replace a placeholder
@@ -26,13 +23,13 @@ const PROJECTS: { color: string; src?: string }[] = [
   { color: '#6b7280', src: '/images/gallery/JustiBot.webp' },
   { color: '#0f766e', src: '/images/gallery/Velvory.webp' },
 ];
-// [text, italic] runs, one entry per line
+// [text, bold] words, one entry per line (matching About headline: 300 normal, 600 #d20c0c bold)
 const LINES: [string, boolean][][] = [
-  [['Each project is a chance', false]],
-  [['to ', false], ['learn', true], [', ', false], ['experiment', true], [' and', false]],
-  [['push my limits.', false]],
+  [['Curiosity', true], ['takes', false], ['the', false], ['lead.', false]],
+  [['Ideas', true], ['follow.', false]],
 ];
-const TEXT_Y = { desktop: 0.55, phone: 0.72 }; // 1 = top of screen, 0 = middle
+const TEXT_Y = { desktop: 0.66, phone: 0.72 }; // 1 = top of screen, 0 = middle
+const WORD_STAGGER = 0.45;
 
 const imageCache = new Map<string, THREE.Texture>();
 
@@ -61,24 +58,27 @@ function projectTexture(color: string, i: number, src?: string) {
 }
 
 /** drawn at the exact on-screen pixel size, so nothing gets resampled */
-function lineTexture(runs: [string, boolean][], px: number, sans: string) {
+function wordTexture(text: string, bold: boolean, px: number, sans: string, fgColor: string) {
   const c = document.createElement('canvas');
-  const x = c.getContext('2d')!;
-  const font = (it: boolean) => (it ? `italic 400 ${px}px ${serif.style.fontFamily}` : `400 ${px}px ${sans}`);
-  const widths = runs.map(([text, it]) => ((x.font = font(it)), x.measureText(text).width));
-  c.width = Math.ceil(widths.reduce((a, b) => a + b, 0) + px);
+  const x = c.getContext('2d', { willReadFrequently: true })!;
+  const font = `${bold ? 600 : 300} ${px}px ${sans}`;
+  x.font = font;
+  const textW = x.measureText(text).width;
+  const pad = Math.ceil(px * 0.25);
+  c.width = Math.ceil(textW + pad * 2);
   c.height = Math.ceil(px * 1.5);
-  x.fillStyle = '#fff';
-  let at = px / 2;
-  runs.forEach(([text, it], i) => { x.font = font(it); x.fillText(text, at, px * 1.05); at += widths[i]; });
+  x.clearRect(0, 0, c.width, c.height);
+  x.font = font;
+  x.fillStyle = bold ? '#d20c0c' : fgColor;
+  x.fillText(text, pad, px * 1.05);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.generateMipmaps = false;
   map.minFilter = THREE.LinearFilter;
-  return { map, w: c.width, h: c.height };
+  return { map, w: c.width, h: c.height, textW };
 }
 
-type SceneProps = { p: MutableRefObject<number>; fg: MutableRefObject<string>; sans: string };
+type SceneProps = { p: MutableRefObject<number>; fgColor: string; sans: string };
 
 function Ring({ p }: { p: MutableRefObject<number> }) {
   const meshes = useRef<(THREE.Mesh | null)[]>([]);
@@ -138,14 +138,28 @@ function Ring({ p }: { p: MutableRefObject<number> }) {
 }
 
 /** lives in 3D so it sits in front of the back panels but behind the model */
-function Words({ p, fg, sans }: SceneProps) {
+function Words({ p, fgColor, sans }: SceneProps) {
   const refs = useRef<(THREE.Mesh | null)[]>([]);
   const size = useThree((st) => st.size);
   const dpr = useThree((st) => st.viewport.dpr);
   const tall = size.width < size.height;
   const px = Math.round((tall ? 0.067 : 0.0345) * size.width * dpr);
-  const lines = useMemo(() => LINES.map((runs) => lineTexture(runs, px, sans)), [px, sans]);
-  useEffect(() => () => lines.forEach((l) => l.map.dispose()), [lines]);
+  const words = useMemo(() => {
+    const spaceW = px * 0.28;
+    const out: { map: THREE.CanvasTexture; w: number; h: number; lineIdx: number; cx: number; idx: number }[] = [];
+    let idx = 0;
+    LINES.forEach((line, lineIdx) => {
+      const built = line.map(([text, bold]) => wordTexture(text, bold, px, sans, fgColor));
+      const totalW = built.reduce((a, b) => a + b.textW, 0) + Math.max(0, built.length - 1) * spaceW;
+      let cursor = -totalW / 2;
+      built.forEach((b) => {
+        out.push({ map: b.map, w: b.w, h: b.h, lineIdx, cx: cursor + b.textW / 2, idx: idx++ });
+        cursor += b.textW + spaceW;
+      });
+    });
+    return out;
+  }, [px, sans, fgColor]);
+  useEffect(() => () => words.forEach((w) => w.map.dispose()), [words]);
 
   useFrame(({ camera }) => {
     const cam = camera as THREE.PerspectiveCamera;
@@ -154,26 +168,26 @@ function Words({ p, fg, sans }: SceneProps) {
     const z = -0.45 * Math.min((dist * tan) / 0.775, (dist * tan * asp) / (tall ? 0.43 : 0.65));
     const unit = (2 * (dist - z) * tan) / (size.height * dpr); // world size of one screen pixel
     const top = cam.position.y + (tall ? TEXT_Y.phone : TEXT_Y.desktop) * (dist - z) * tan;
-    // same as the About headline: line by line, linear, scrubbed
-    const t = clamp((p.current - 0.37) / 0.13, 0, 1) * (1 + T.lineStagger * (LINES.length - 1));
+    // word-by-word scrubbed reveal
+    const t = clamp((p.current - 0.37) / 0.13, 0, 1) * (1 + WORD_STAGGER * (words.length - 1));
     const out = 1 - smoothstep(p.current, 0.74, 0.82);
     refs.current.forEach((m, i) => {
       if (!m) return;
+      const w = words[i];
       const mat = m.material as THREE.MeshBasicMaterial;
-      mat.opacity = clamp(t - i * T.lineStagger, 0, 1) * out;
-      mat.color.set(fg.current);
+      mat.opacity = clamp(t - w.idx * WORD_STAGGER, 0, 1) * out;
       m.visible = mat.opacity > 0.01;
-      m.position.set(0, top - i * px * 1.28 * unit, z);
-      m.scale.set(lines[i].w * unit, lines[i].h * unit, 1);
+      m.position.set(w.cx * unit, top - w.lineIdx * px * 1.35 * unit, z);
+      m.scale.set(w.w * unit, w.h * unit, 1);
     });
   });
 
   return (
     <>
-      {lines.map((l, i) => (
+      {words.map((w, i) => (
         <mesh key={`${px}-${i}`} ref={(m) => { refs.current[i] = m; }} visible={false}>
           <planeGeometry args={[1, 1]} />
-          <meshBasicMaterial map={l.map} transparent depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial map={w.map} transparent depthWrite={false} toneMapped={false} />
         </mesh>
       ))}
     </>
@@ -196,11 +210,11 @@ export default function ProjectGallery() {
   const p = useRef(0);
   const avatar = useRef(0.92);
   const bg = useRef('rgb(0, 0, 0)');
-  const fg = useRef('rgb(240, 240, 240)');
   const noLayer = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [neonActive, setNeonActive] = useState(false);
   const [sans, setSans] = useState('');
+  const [fgColor, setFgColor] = useState('rgb(240, 240, 240)');
   const menuPaused = useMenuPaused();
 
   useEffect(() => {
@@ -229,15 +243,16 @@ export default function ProjectGallery() {
     const el = root.current!;
     const read = () => {
       const c = getComputedStyle(el);
-      bg.current = c.backgroundColor; fg.current = c.color;
+      bg.current = c.backgroundColor;
+      setFgColor(c.color);
     };
     read();
     const mo = new MutationObserver(read);
     mo.observe(document.documentElement, { attributes: true });
     const family = getComputedStyle(el).fontFamily;
     Promise.all([
-      document.fonts.load(`400 48px ${family}`),
-      document.fonts.load(`italic 400 48px ${serif.style.fontFamily}`),
+      document.fonts.load(`300 48px ${family}`),
+      document.fonts.load(`600 48px ${family}`),
     ]).finally(() => setSans(family));
     const view = new IntersectionObserver(([e]) => setVisible(e.isIntersecting));
     view.observe(el);
@@ -276,7 +291,7 @@ export default function ProjectGallery() {
   return (
     <section ref={root} className={s.root} data-gallery>
       <div className={`${s.sticky} screen-full`}>
-        <h2 className={s.srOnly}>Each project is a chance to learn, experiment and push my limits.</h2>
+        <h2 className={s.srOnly}>Curiosity takes the lead. Ideas follow.</h2>
           <div ref={neonWrap} className={s.neon}>
             <NeonReveal
               ref={neonRef}
@@ -307,7 +322,7 @@ export default function ProjectGallery() {
             </Suspense>
             <Suspense fallback={null}>
               <Ring p={p} />
-              {sans && <Words p={p} fg={fg} sans={sans} />}
+              {sans && <Words p={p} fgColor={fgColor} sans={sans} />}
             </Suspense>
           </SafeCanvas>
         <div ref={cover} className={s.cover} />
