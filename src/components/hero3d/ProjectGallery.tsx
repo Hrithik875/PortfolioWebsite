@@ -17,8 +17,14 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
 // add src: '/projects/x.jpg' (about 7:5) to replace a placeholder
 const PROJECTS: { color: string; src?: string }[] = [
-  { color: '#b3164a' }, { color: '#4f9d2f' }, { color: '#c4521d' }, { color: '#5b6fc4' },
-  { color: '#6b21a8' }, { color: '#1d4ed8' }, { color: '#6b7280' }, { color: '#0f766e' },
+  { color: '#b3164a', src: '/images/gallery/AI_ERP.webp' },
+  { color: '#4f9d2f', src: '/images/gallery/Algorithm_Visualizer.webp' },
+  { color: '#c4521d', src: '/images/gallery/ArchGuide.webp' },
+  { color: '#5b6fc4', src: '/images/gallery/BMSCE_ACM.webp' },
+  { color: '#6b21a8', src: '/images/gallery/FraudDetection.webp' },
+  { color: '#1d4ed8', src: '/images/gallery/ICNEWS.webp' },
+  { color: '#6b7280', src: '/images/gallery/JustiBot.webp' },
+  { color: '#0f766e', src: '/images/gallery/Velvory.webp' },
 ];
 // [text, italic] runs, one entry per line
 const LINES: [string, boolean][][] = [
@@ -28,10 +34,16 @@ const LINES: [string, boolean][][] = [
 ];
 const TEXT_Y = { desktop: 0.55, phone: 0.72 }; // 1 = top of screen, 0 = middle
 
+const imageCache = new Map<string, THREE.Texture>();
+
 function projectTexture(color: string, i: number, src?: string) {
   if (src) {
-    const t = new THREE.TextureLoader().load(src);
+    const key = encodeURI(src);
+    const hit = imageCache.get(key);
+    if (hit) return hit;
+    const t = new THREE.TextureLoader().load(key);
     t.colorSpace = THREE.SRGBColorSpace;
+    imageCache.set(key, t);
     return t;
   }
   return getCardTexture(`project-${i}-${color}`, (x, w, h) => {

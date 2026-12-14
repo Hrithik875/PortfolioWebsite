@@ -46,7 +46,7 @@ export const NEON_DESKTOP_SETTINGS = {
   direction: "down",
   revealDuration: 2600,
   /** Tube length as a fraction of the edge (0.1 – 1) */
-  length: 0.65,
+  length: 0.6,
   /** How far the light spreads across the screen (0.1 – 3) */
   reach: 0.4,
   /** Beam brightness / wash multiplier (0.05 – 3) */
