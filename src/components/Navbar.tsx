@@ -1160,10 +1160,7 @@ export function Navbar() {
     const ACCUM_EXPAND = -65; // px: deliberate upward scroll to expand sphere into pill
     const FORCED_COLLAPSE = 90; // px: required downward scroll if sphere was manually expanded
 
-    const onScroll = () => {
-      const y = window.scrollY || 0;
-      const dy = y - lastY;
-      lastY = y;
+    const handleDelta = (y: number, dy: number) => {
       if (!desktopRef.current || dy === 0) return;
 
       const now = performance.now();
@@ -1247,9 +1244,67 @@ export function Navbar() {
       }
     };
 
+    const onScroll = () => {
+      const y = window.scrollY || 0;
+      const dy = y - lastY;
+      lastY = y;
+      handleDelta(y, dy);
+    };
+
+    let lastPath = typeof window !== "undefined" ? window.location.pathname : "";
+    let virtualY = 0;
+    let touchY: number | null = null;
+    let lastTargetScroll = 0;
+    const isVirtualScrollPage = () => {
+      const p = window.location.pathname;
+      if (p !== lastPath) {
+        lastPath = p;
+        virtualY = 0;
+        lastTargetScroll = 0;
+      }
+      return p.startsWith("/work");
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!isVirtualScrollPage() || menuOpenRef.current || !e.deltaY) return;
+      virtualY = Math.max(0, virtualY + e.deltaY);
+      handleDelta(virtualY, e.deltaY);
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      if (!isVirtualScrollPage() || menuOpenRef.current) return;
+      touchY = e.touches[0]?.clientY ?? null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!isVirtualScrollPage() || menuOpenRef.current || touchY === null) return;
+      const cy = e.touches[0]?.clientY ?? touchY;
+      const dy = touchY - cy;
+      touchY = cy;
+      if (!dy) return;
+      virtualY = Math.max(0, virtualY + dy);
+      handleDelta(virtualY, dy);
+    };
+    const onCaptureScroll = (e: Event) => {
+      if (!isVirtualScrollPage() || menuOpenRef.current) return;
+      const target = e.target as HTMLElement | null;
+      if (!target || typeof target.scrollTop !== "number") return;
+      const st = target.scrollTop;
+      const dy = st - lastTargetScroll;
+      lastTargetScroll = st;
+      virtualY = st;
+      handleDelta(st, dy);
+    };
+
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    document.addEventListener("scroll", onCaptureScroll, { capture: true, passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      document.removeEventListener("scroll", onCaptureScroll, { capture: true });
       if (jitterTimer) clearTimeout(jitterTimer);
     };
   }, [mounted, introDone, go]);

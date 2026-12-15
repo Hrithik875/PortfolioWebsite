@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { m, Variants } from "framer-motion";
@@ -11,7 +12,8 @@ import RollText from "@/components/RollText";
 
 export function Footer() {
   const { introDone } = useIntro();
-  if (!introDone) return null;
+  const pathname = usePathname();
+  if (!introDone || pathname?.startsWith("/work")) return null;
 
   const footerLinks = [
     {
