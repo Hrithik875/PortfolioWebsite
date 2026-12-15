@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export const ACCENT = "#f2490f"; // the orange cursor / accent square
 
 export type GalleryBlock = {
@@ -20,8 +22,9 @@ export type Project = {
   description: string;
   client: string;
   industry: string;
-  /** cover image. Optional: gradient is used until you add real images */
-  image?: string;
+  /** Responsive cover art. The gradient is used when an image variant is missing. */
+  imageDesktop?: string;
+  imageMobile?: string;
   gradient: string;
   /** background of the desktop detail panel (left) */
   tint: string;
@@ -29,6 +32,13 @@ export type Project = {
   tintDark?: string;
   gallery: GalleryBlock[];
 };
+
+export function coverImageVars(project: Project): CSSProperties {
+  return {
+    "--work-cover-desktop": project.imageDesktop ? `url("${project.imageDesktop}")` : project.gradient,
+    "--work-cover-mobile": project.imageMobile ? `url("${project.imageMobile}")` : project.gradient,
+  } as CSSProperties;
+}
 
 const g = (a: string, b: string, c?: string) =>
   `linear-gradient(160deg, ${a} 0%, ${b} ${c ? "55%" : "100%"}${c ? `, ${c} 100%` : ""})`;
@@ -53,7 +63,8 @@ export const PROJECTS: Project[] = [
       "Project for an AI-powered chatbot platform that seamlessly integrates intelligent content creation using Midjourney and ChatGPT.",
     client: "Personal",
     industry: "Chat, Artificial Intelligence",
-    image: "/images/gallery/AI_ERP.webp",
+    imageDesktop: "/images/work/AI_ERP_D.webp",
+    imageMobile: "/images/work/AI_ERP_M.webp",
     gradient: g("#0b2a73", "#d1308b", "#f4a73a"),
     tint: "#e6e4ff",
     gallery: gallery("#0b2a73", "#d1308b"),
@@ -67,7 +78,8 @@ export const PROJECTS: Project[] = [
       "RunX Ring is a wearable fitness tracker worn on your finger. It pairs with your smartphone or tablet via the RunX App, automatically tracking your daily activity and syncing the data in real time.",
     client: "NFT Passport",
     industry: "Blockchain, Health, Fitness",
-    image: "/images/gallery/Algorithm_Visualizer.webp",
+    imageDesktop: "/images/work/Algorithm_Visualizer_D.webp",
+    imageMobile: "/images/work/Algorithm_Visualizer_M.webp",
     gradient: g("#d9a07e", "#8a5a44", "#2a1812"),
     tint: "#fbf5f3",
     gallery: gallery("#d9a07e", "#2a1812"),
@@ -81,7 +93,8 @@ export const PROJECTS: Project[] = [
       "A playful messaging app with expressive reactions, fast threads and a calm, focused interface for everyday conversations.",
     client: "Monster Labs",
     industry: "Social, Messaging",
-    image: "/images/gallery/ArchGuide.webp",
+    imageDesktop: "/images/work/ArchGuide_D.webp",
+    imageMobile: "/images/work/ArchGuide_M.webp",
     gradient: g("#0a0a0a", "#4b4f57", "#c9ccd2"),
     tint: "#eeeeee",
     gallery: gallery("#0a0a0a", "#8d939c"),
@@ -95,7 +108,8 @@ export const PROJECTS: Project[] = [
       "A booking experience for flights and stays, designed around quick comparison and a clear path from search to checkout.",
     client: "Travala",
     industry: "Travel, Booking",
-    image: "/images/gallery/BMSCE_ACM.webp",
+    imageDesktop: "/images/work/BMSCE_ACM_D.webp",
+    imageMobile: "/images/work/BMSCE_ACM_M.webp",
     gradient: g("#4d58b0", "#8c7fb8", "#d9d0c4"),
     tint: "#e8ebff",
     gallery: gallery("#4d58b0", "#d9d0c4"),
@@ -109,7 +123,8 @@ export const PROJECTS: Project[] = [
       "A showroom-style website for an automotive dealer, with large imagery, model comparison and a streamlined test-drive flow.",
     client: "Hyundai TC Motor",
     industry: "Automotive",
-    image: "/images/gallery/FraudDetection.webp",
+    imageDesktop: "/images/work/FraudDetection_D.webp",
+    imageMobile: "/images/work/FraudDetection_M.webp",
     gradient: g("#6f93b5", "#b9c2cb", "#555a60"),
     tint: "#e9eef3",
     gallery: gallery("#6f93b5", "#555a60"),
@@ -123,7 +138,8 @@ export const PROJECTS: Project[] = [
       "A high-energy landing experience for a motorcycle community, built around bold type and night-time photography.",
     client: "Yamaha",
     industry: "Automotive, Community",
-    image: "/images/gallery/ICNEWS.webp",
+    imageDesktop: "/images/work/ICNEWS_D.webp",
+    imageMobile: "/images/work/ICNEWS_M.webp",
     gradient: g("#07112b", "#1d3f9c", "#5b7fd8"),
     tint: "#e4e9f8",
     gallery: gallery("#07112b", "#5b7fd8"),
@@ -137,7 +153,8 @@ export const PROJECTS: Project[] = [
       "Trip.social is an experience booking platform for tours, day trips and travel services across Vietnam, Australia, New Zealand and Singapore. I redesigned the whole website, from the home page and destination pages to tour listings and booking. The goal was a cleaner, more inspiring way to discover local experiences and a smoother path from browsing to checkout, across three languages and on any screen.",
     client: "Trip Social",
     industry: "Travel, Social, Booking",
-    image: "/images/gallery/JustiBot.webp",
+    imageDesktop: "/images/work/JustiBot_D.webp",
+    imageMobile: "/images/work/JustiBot_M.webp",
     gradient: g("#cdb893", "#4a9aa3", "#1d5560"),
     tint: "#e3f4ff",
     gallery: gallery("#cdb893", "#1d5560"),
@@ -151,7 +168,8 @@ export const PROJECTS: Project[] = [
       "A modern e-commerce and editorial showcase designed around rich imagery, tactile motion and fast product discovery.",
     client: "Velvory",
     industry: "E-Commerce, Design",
-    image: "/images/gallery/Velvory.webp",
+    imageDesktop: "/images/work/Velvory_D.webp",
+    imageMobile: "/images/work/Velvory_M.webp",
     gradient: g("#1a1a1a", "#6b21a8", "#d20c0c"),
     tint: "#f3e8ff",
     gallery: gallery("#1a1a1a", "#6b21a8"),

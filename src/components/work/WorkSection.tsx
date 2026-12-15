@@ -1,7 +1,7 @@
 "use client";
 
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { ACCENT, PROJECTS, type Project } from "./Projects";
+import { ACCENT, coverImageVars, PROJECTS, type Project } from "./Projects";
 import ProjectDetail, { type CoverGeo } from "./ProjectDetail";
 
 /**
@@ -783,6 +783,7 @@ export default function WorkSection({
       aria-label="Selected work"
     >
       <style>{`@media (pointer:fine){.work-root,.work-root *,[data-work-portal],[data-work-portal] *{cursor:none!important}}
+.work-responsive-cover{background-image:var(--work-cover-desktop)}@media(max-width:1008px){.work-responsive-cover{background-image:var(--work-cover-mobile)}}
 .detail-scroll{scrollbar-width:none}.detail-scroll::-webkit-scrollbar{display:none}`}</style>
 
       {/* covers: full-size layers. The "window" inside each one is scaled with a transform (no clip-path) */}
@@ -810,11 +811,11 @@ export default function WorkSection({
               ref={(el) => {
                 innerEls.current[i] = el;
               }}
-              className="absolute left-0 top-0"
+              className="absolute left-0 top-0 work-responsive-cover"
               style={{
+                ...coverImageVars(p),
                 width: 0,
                 height: 0,
-                backgroundImage: p.image ? `url(${p.image})` : p.gradient,
                 backgroundSize: "cover",
                 backgroundPosition: "center",
                 willChange: "transform",

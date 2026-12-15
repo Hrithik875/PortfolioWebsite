@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ScrambleText from "./ScrambleText";
-import { ACCENT, type GalleryBlock, type Project } from "./Projects";
+import { ACCENT, coverImageVars, type GalleryBlock, type Project } from "./Projects";
 
 /**
  * ProjectDetail — opened from WorkSection.
@@ -85,10 +85,11 @@ function Hero({ project, geo, shown, closing, startShade }: { project: Project; 
     <div data-cursor="FOCUS" style={{ position: "relative", height: "100cqh", overflow: "hidden", flex: "none" }}>
       {/* same cover-sized picture as the carousel: rests at `zoom`, eases out to 1 when opened, back in on close */}
       <div
+        className="work-responsive-cover"
         style={{
           position: "absolute",
           inset: 0,
-          backgroundImage: project.image ? `url(${project.image})` : project.gradient,
+          ...coverImageVars(project),
           backgroundSize: "cover",
           backgroundPosition: "center",
           transform: `scale(${shown ? 1 : geo.zoom})`,
@@ -535,7 +536,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
               style={{ width: isDesktop ? "46cqw" : "78cqw", marginTop: isDesktop ? "4cqh" : 22, background: "none", border: 0, color: "inherit", padding: 0 }}
             >
               <div style={{ overflow: "hidden" }}>
-                <div ref={nextImgRef} style={{ aspectRatio: "1.35", backgroundImage: next.image ? `url(${next.image})` : next.gradient, backgroundSize: "cover", backgroundPosition: "center", willChange: "transform" }} />
+                <div ref={nextImgRef} className="work-responsive-cover" style={{ ...coverImageVars(next), aspectRatio: "1.35", backgroundSize: "cover", backgroundPosition: "center", willChange: "transform" }} />
               </div>
               <div
                 className="flex justify-between"
@@ -556,10 +557,10 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
             ref={morphRef}
             className="pointer-events-none absolute left-0 top-0"
             style={{
+              ...coverImageVars(morph.project),
               zIndex: 25,
               width: morph.W,
               height: morph.H,
-              backgroundImage: morph.project.image ? `url(${morph.project.image})` : morph.project.gradient,
               backgroundSize: "cover",
               backgroundPosition: "center",
               transform: `translate3d(${morph.cx}px,${morph.cy}px,0) scale(${morph.s})`,
