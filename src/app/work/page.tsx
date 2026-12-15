@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { m } from "framer-motion";
 import RollText from "@/components/RollText";
+import ClockPanel from "@/components/ClockPanel";
+import WorkSection from "@/components/work/WorkSection";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -25,6 +27,20 @@ import { PortfolioProjectCard } from "@/components/PortfolioProjectCard";
 const ALL_LENSES: Lens[] = ["Build", "Ship", "Investigate", "Lead"];
 
 export default function WorkPage() {
+  return (
+    <div className="fixed inset-0 grid grid-cols-1 min-[1009px]:grid-cols-[42.3%_1fr] min-[1009px]:gap-[10px] min-[1009px]:p-[10px]">
+      <div className="hidden min-[1009px]:block h-full min-h-0">
+        <ClockPanel />
+      </div>
+      <div className="h-full min-h-0 relative">
+        <WorkSection leftPanelWidth="42.3%" />
+      </div>
+    </div>
+  );
+}
+
+// Existing WorkPage preserved below (not deleted per user request)
+function LegacyWorkPage() {
   const [activeLens, setActiveLens] = useState<string>("All");
 
   const filteredFeatured = FEATURED_PROJECTS.filter(
