@@ -184,12 +184,14 @@ type Ghost = Dom & {
 /* ------------------------------------------------------------------ */
 /*  Small pieces                                                       */
 /* ------------------------------------------------------------------ */
-function RollDigit({ value, instant }: { value: string; instant: boolean }) {
-  const [s, setS] = useState({ cur: value, prev: null as string | null, key: 0 });
+function RollDigit({ value, instant, delay = 0 }: { value: string; instant: boolean; delay?: number }) {
+  // `rise` = the very first real digit (replacing the "–" placeholder) rises into place, staggered by `delay`
+  const [s, setS] = useState({ cur: value, prev: null as string | null, key: 0, rise: false });
   useEffect(() => {
     setS((o) => {
       if (o.cur === value) return o;
-      return { cur: value, prev: o.cur === "–" || instant ? null : o.cur, key: o.key + 1 };
+      const first = o.cur === "–";
+      return { cur: value, prev: first || instant ? null : o.cur, key: o.key + 1, rise: first };
     });
   }, [value, instant]);
   useEffect(() => {
@@ -204,7 +206,11 @@ function RollDigit({ value, instant }: { value: string; instant: boolean }) {
           {s.prev}
         </span>
       )}
-      <span key={"i" + s.key} className={"rc-d" + (s.prev !== null ? " rc-in" : "")}>
+      <span
+        key={"i" + s.key}
+        className={"rc-d" + (s.prev !== null ? " rc-in" : s.rise ? " rc-rise" : "")}
+        style={s.rise && s.prev === null ? { animationDelay: `${delay}ms` } : undefined}
+      >
         {s.cur}
       </span>
     </span>
@@ -945,15 +951,15 @@ export default function ClockPanel({
         style={{ fontSize, top: layout.cy ?? "50%" }}
         aria-label={`${shown.h}:${shown.m}`}
       >
-        <RollDigit value={shown.h[0]} instant={shown.instant} />
-        <RollDigit value={shown.h[1]} instant={shown.instant} />
+        <RollDigit value={shown.h[0]} instant={shown.instant} delay={0} />
+        <RollDigit value={shown.h[1]} instant={shown.instant} delay={90} />
         <span className="rc-colon" aria-hidden>
           <i />
           <i />
         </span>
         <span className="rc-min">
-          <RollDigit value={shown.m[0]} instant={shown.instant} />
-          <RollDigit value={shown.m[1]} instant={shown.instant} />
+          <RollDigit value={shown.m[0]} instant={shown.instant} delay={220} />
+          <RollDigit value={shown.m[1]} instant={shown.instant} delay={310} />
         </span>
       </div>
 
@@ -976,7 +982,7 @@ export default function ClockPanel({
 
 /* ------------------------------------------------------------------ */
 const CSS = `
-.rc-panel{--rc-bg:#060606;--rc-fg:#fff2ef;position:relative;width:100%;height:100%;min-height:360px;overflow:hidden;border-radius:16px;background:var(--rc-bg);color:var(--rc-fg);user-select:none;-webkit-user-select:none;isolation:isolate}
+.rc-panel{--rc-bg:#060606;--rc-fg:#fff2ef;position:relative;width:100%;height:100%;min-height:0;overflow:hidden;border-radius:16px;background:var(--rc-bg);color:var(--rc-fg);user-select:none;-webkit-user-select:none;isolation:isolate}
 .rc-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .rc-lbls{position:absolute;inset:0;pointer-events:none;font-weight:700;letter-spacing:.3px;line-height:1}
 .rc-lbl{position:absolute;left:0;top:0;opacity:0;white-space:nowrap;pointer-events:none;will-change:transform,opacity;backface-visibility:hidden;font-variant-numeric:tabular-nums}
@@ -988,6 +994,7 @@ const CSS = `
 .rc-d{display:block;height:1.12em;line-height:1.12em}
 .rc-out{position:absolute;inset:0;animation:rc-out .7s cubic-bezier(.76,0,.24,1) forwards}
 .rc-in{animation:rc-in .7s cubic-bezier(.76,0,.24,1) both}
+.rc-rise{animation:rc-in 1.1s cubic-bezier(.16,1,.3,1) both}
 @keyframes rc-out{from{transform:translateY(0)}to{transform:translateY(-105%)}}
 @keyframes rc-in{from{transform:translateY(105%)}to{transform:translateY(0)}}
 .rc-colon{display:flex;flex-direction:column;gap:.2em;margin:0 .22em}
@@ -1002,10 +1009,11 @@ const CSS = `
 }
 
 /* ---- FULLSCREEN layout (phones / tablets): square corners, city above the time, sound bottom-center ---- */
+.rc-panel:not(.rc-fs){border-radius:16px;clip-path:inset(0 round 16px)}
 .rc-panel.rc-fs{border-radius:0;min-height:0}
 .rc-fs .rc-ui{font-size:13px}
 .rc-fs .rc-city{left:50%;bottom:auto;transform:translate(-50%,-100%);text-align:center}
 .rc-fs .rc-btn{left:50%;right:auto;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%)}
 
-@media (prefers-reduced-motion:reduce){.rc-out,.rc-in{animation-duration:.01s}}
+@media (prefers-reduced-motion:reduce){.rc-out,.rc-in,.rc-rise{animation-duration:.01s}}
 `;
