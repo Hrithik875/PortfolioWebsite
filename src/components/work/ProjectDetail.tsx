@@ -3,21 +3,27 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ScrambleText from "./ScrambleText";
-import { ACCENT, coverImageVars, type GalleryBlock, type Project } from "./Projects";
+import { coverImageVars, previewYear, type GalleryBlock, type Project } from "./Projects";
 
 /**
  * ProjectDetail — opened from WorkSection.
  *
  * OPEN   The cover is already full-bleed, so the hero is the SAME picture in the SAME place: the dark veil
  *        lifts quickly (picture brightens) while the picture eases OUT of its zoom; the titles (owned by
- *        WorkSection) fade away; the info panel cross-fades in over the clock half – the title rises out of a
- *        mask and every line of text resolves character by character in random order (accent flash).
+ *        WorkSection) fade away.
+ *          desktop  the info panel cross-fades in over the clock half – the title rises out of a mask and every
+ *                   line of text resolves character by character in random order (accent flash).
+ *          mobile   the project title rises in BIG on the cover picture. The details (info sheet) only open
+ *                   from the "i" button – the gallery itself is pictures only.
  * CLOSE  everything plays backwards (picture zooms back in, veil + titles return), then this component unmounts
  *        and the carousel is exactly as left.
- * NEXT   the next project's picture grows out of the NEXT block straight to the full panel (no trip back to the
- *        carousel). Meanwhile the current texts sink away, the info panel stays in place and only changes colour,
- *        then the new title rises and the new texts resolve. This component stays mounted for the whole trip –
- *        only its `project` prop changes.
+ * NEXT   (desktop + mobile, identical) the NEXT word slides up out of its mask, the current texts sink away, the
+ *        next picture grows from its block straight to the full panel, the left panel never shows the clock –
+ *        it stays in place and only its background cross-fades to the new colour – then the new title rises and
+ *        the new texts resolve. This component stays mounted for the whole trip – only `project` changes.
+ * IMAGE  clicking a gallery picture opens a lightbox: the picture grows from where it sits to the centre of a
+ *        black stage. Desktop: counter, PREV / NEXT, CLOSE (+ arrow keys + wheel). Mobile: counter, CLOSE and
+ *        swipe left / right (swipe down closes). Changing picture is a smooth slide.
  *
  * The info panel always takes its HEIGHT (and corner radius) from the work panel and its LEFT / WIDTH from the
  * clock panel, and it follows the light / dark theme (colours are inverted in dark mode).
@@ -26,7 +32,11 @@ import { ACCENT, coverImageVars, type GalleryBlock, type Project } from "./Proje
 const MONO = 'var(--font-mono, ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace)';
 const EASE = "cubic-bezier(.16,1,.3,1)";
 const SMOOTH = "cubic-bezier(.4,0,.2,1)";
+const MOVE = "cubic-bezier(.76,0,.24,1)";
+const FADE = "cubic-bezier(.45,.05,.25,1)"; // soft ease-in-out for the detail <-> clock cross-fade (entry)
+const FADE_OUT = "cubic-bezier(.37,0,.63,1)"; // sine ease-in-out: the gentlest curve, used for the exit
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const wrapIdx = (x: number, n: number) => ((((x + n / 2) % n) + n) % n) - n / 2;
 
 /** live numbers shared by WorkSection so the hero matches the cover pixel for pixel */
 export type CoverGeo = { shade: number; zoom: number; rest: number };
@@ -78,11 +88,59 @@ function Palette(project: Project, dark: boolean) {
     : { bg: project.tint, fg: "#0b0b0b", mute: "rgba(0,0,0,.45)", line: "rgba(0,0,0,.14)", sheetLine: "rgba(0,0,0,.12)" };
 }
 
+function Label({ children, color, run, delay = 0 }: { children: string; color: string; run: boolean; delay?: number }) {
+  return <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.08em", color }}><ScrambleText text={children} run={run} delay={delay} duration={320} /></div>;
+}
+
+const infoValue: React.CSSProperties = { margin: "7px 0 0", fontSize: 12, lineHeight: 1.45 };
+
 /* ───────────────────────── pieces ───────────────────────── */
 
-function Hero({ project, geo, shown, closing, startShade }: { project: Project; geo: CoverGeo; shown: boolean; closing: boolean; startShade: number }) {
+/**
+ * text rises out of a mask (used for the big titles).
+ * The hidden position is pushed well past the mask (100% + 0.5em, not a bare 112%): with tight line-heights the tops of
+ * the letters otherwise stay inside the mask as a thin sliver. `visibility` is switched off once the sink has finished,
+ * so nothing can ever linger – and switched on instantly when the rise starts.
+ */
+function Rise({ show, delay = 0, children }: { show: boolean; delay?: number; children: React.ReactNode }) {
   return (
-    <div data-cursor="FOCUS" style={{ position: "relative", height: "100cqh", overflow: "hidden", flex: "none" }}>
+    <span style={{ display: "block", overflow: "hidden", paddingBottom: "0.16em", marginBottom: "-0.16em" }}>
+      <span
+        style={{
+          display: "block",
+          transform: show ? "translate3d(0,0,0)" : "translate3d(0,calc(100% + 0.5em),0)",
+          visibility: show ? "visible" : "hidden",
+          transition: show
+            ? `transform 1000ms ${EASE} ${delay}ms, visibility 0s linear 0s`
+            : `transform 300ms ${SMOOTH}, visibility 0s linear 320ms`,
+          willChange: "transform",
+        }}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
+
+function Hero({
+  project,
+  geo,
+  shown,
+  closing,
+  startShade,
+  isDesktop,
+  textShown,
+}: {
+  project: Project;
+  geo: CoverGeo;
+  shown: boolean;
+  closing: boolean;
+  startShade: number;
+  isDesktop: boolean;
+  textShown: boolean;
+}) {
+  return (
+    <div data-cursor="SCROLL DOWN" style={{ position: "relative", height: "100cqh", overflow: "hidden", flex: "none" }}>
       {/* same cover-sized picture as the carousel: rests at `zoom`, eases out to 1 when opened, back in on close */}
       <div
         className="work-responsive-cover"
@@ -107,29 +165,61 @@ function Hero({ project, geo, shown, closing, startShade }: { project: Project; 
           pointerEvents: "none",
         }}
       />
+
+      {/* phones / tablets: the project title sits BIG on the cover (the details live behind the "i" button) */}
+      {!isDesktop && (
+        <>
+          <div
+            aria-hidden
+            style={{
+              position: "absolute",
+              inset: 0,
+              background: "linear-gradient(180deg, rgba(0,0,0,.34) 0%, rgba(0,0,0,.12) 38%, rgba(0,0,0,0) 62%)",
+              opacity: textShown ? 1 : 0,
+              transition: `opacity 700ms ${SMOOTH}`,
+              pointerEvents: "none",
+            }}
+          />
+          <h1
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: "max(104px, 15cqh)",
+              margin: 0,
+              padding: "0 14px",
+              textAlign: "center",
+              color: "#fff",
+              textTransform: "uppercase",
+              fontWeight: 800,
+              fontSize: "clamp(32px, 12.2vw, 110px)",
+              lineHeight: 0.96,
+              letterSpacing: "-0.01em",
+              overflowWrap: "anywhere",
+              pointerEvents: "none",
+            }}
+          >
+            <Rise show={textShown} delay={380}>
+              {project.title}
+            </Rise>
+          </h1>
+        </>
+      )}
     </div>
   );
 }
 
-/** text rises out of a mask (used for the big title) */
-function Rise({ show, delay = 0, children }: { show: boolean; delay?: number; children: React.ReactNode }) {
-  return (
-    <span style={{ display: "block", overflow: "hidden", paddingBottom: "0.16em", marginBottom: "-0.16em" }}>
-      <span
-        style={{
-          display: "block",
-          transform: show ? "translate3d(0,0,0)" : "translate3d(0,112%,0)",
-          transition: show ? `transform 1000ms ${EASE} ${delay}ms` : `transform 300ms ${SMOOTH}`,
-          willChange: "transform",
-        }}
-      >
-        {children}
-      </span>
-    </span>
-  );
-}
-
-function Block({ b, desktop }: { b: GalleryBlock; desktop: boolean }) {
+function Block({
+  b,
+  desktop,
+  onOpen,
+  innerRef,
+}: {
+  b: GalleryBlock;
+  desktop: boolean;
+  onOpen: () => void;
+  innerRef: (el: HTMLDivElement | null) => void;
+}) {
   const img: React.CSSProperties = {
     backgroundImage: b.src ? `url(${b.src})` : b.bg,
     backgroundSize: "cover",
@@ -139,13 +229,13 @@ function Block({ b, desktop }: { b: GalleryBlock; desktop: boolean }) {
   if (!desktop) {
     return (
       <div style={{ background: b.frame, padding: b.pad ? "4%" : 0, borderRadius: 8, overflow: "hidden" }}>
-        <div data-cursor="FOCUS" style={{ ...img, borderRadius: 8 }} />
+        <div ref={innerRef} data-cursor="FOCUS" role="button" aria-label="View picture" onClick={onOpen} style={{ ...img, borderRadius: 8 }} />
       </div>
     );
   }
   return (
     <div style={{ background: b.frame ?? "transparent", padding: b.pad ?? 0 }}>
-      <div data-cursor="FOCUS" style={img} />
+      <div ref={innerRef} data-cursor="FOCUS" role="button" aria-label="View picture" onClick={onOpen} style={img} />
     </div>
   );
 }
@@ -161,19 +251,370 @@ const mobileBtn: React.CSSProperties = {
   WebkitTapHighlightColor: "transparent",
 };
 
+/* ───────────────────────── lightbox ───────────────────────── */
+
+type Box = { l: number; t: number; w: number; h: number };
+
+const lbBtn: React.CSSProperties = {
+  background: "none",
+  border: 0,
+  padding: "8px 0",
+  color: "#fff",
+  fontFamily: MONO,
+  fontSize: 12,
+  letterSpacing: "0.06em",
+  textTransform: "uppercase",
+  cursor: "pointer",
+  WebkitTapHighlightColor: "transparent",
+};
+
+/**
+ * Full stage (clock half + work half on desktop, the whole screen on phones).
+ * All pictures sit side by side on an invisible strip; changing picture slides the strip (smooth), a swipe drags it.
+ */
+function Lightbox({
+  blocks,
+  startIndex,
+  isDesktop,
+  getBox,
+  getSource,
+  onClose,
+}: {
+  blocks: GalleryBlock[];
+  startIndex: number;
+  isDesktop: boolean;
+  getBox: () => Box;
+  getSource: (i: number) => HTMLElement | null;
+  onClose: () => void;
+}) {
+  const N = blocks.length;
+  const [box, setBox] = useState<Box>(getBox);
+  const [cur, setCur] = useState(startIndex);
+  const [barOn, setBarOn] = useState(false);
+
+  const backRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const slideEls = useRef<(HTMLDivElement | null)[]>([]);
+  const flipEls = useRef<(HTMLDivElement | null)[]>([]);
+  const curRef = useRef(startIndex);
+  const prevD = useRef<number[]>([]);
+  const drag = useRef({ x: 0, active: false });
+  const closing = useRef(false);
+  const closed = useRef(false);
+  const lastNav = useRef(0);
+  const boxRef = useRef(box);
+  boxRef.current = box;
+
+  /* geometry of the picture stage */
+  const padT = isDesktop ? 48 : 64;
+  const padB = isDesktop ? 112 : 104;
+  const padX = isDesktop ? Math.max(40, box.w * 0.08) : 14;
+  const maxW = Math.max(60, box.w - padX * 2);
+  const maxH = Math.max(60, box.h - padT - padB);
+  const fit = (b: GalleryBlock) => {
+    const w = Math.min(maxW, maxH * b.ratio);
+    return { w, h: w / b.ratio };
+  };
+
+  /** write the strip position straight to the DOM (also used while dragging) */
+  const place = useCallback(
+    (animate: boolean) => {
+      const bw = boxRef.current.w;
+      const c = curRef.current;
+      for (let i = 0; i < N; i++) {
+        const el = slideEls.current[i];
+        if (!el) continue;
+        const d = wrapIdx(i - c, N);
+        const far = Math.abs(d) > 1;
+        const wasFar = Math.abs(prevD.current[i] ?? d) > 1;
+        const x = d * bw + (far ? 0 : drag.current.x);
+        // a picture that jumps from one far side to the other must not fly across the stage
+        el.style.transition = animate && !(far && wasFar) ? `transform 760ms ${MOVE}` : "none";
+        el.style.transform = `translate3d(${x}px,0,0)`;
+        el.style.visibility = far ? "hidden" : "visible";
+        prevD.current[i] = d;
+      }
+    },
+    [N],
+  );
+
+  const finishClose = useCallback(() => {
+    if (closed.current) return;
+    closed.current = true;
+    onClose();
+  }, [onClose]);
+
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    setBarOn(false);
+    const i = curRef.current;
+    const src = getSource(i);
+    const flip = flipEls.current[i];
+    const slide = slideEls.current[i];
+    const dur = 700;
+    backRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur * 0.85, delay: dur * 0.2, easing: SMOOTH, fill: "forwards" });
+    if (src && flip && slide) {
+      // the gallery may have been left far from the picture we are closing onto → bring it into view first
+      const sc = src.closest<HTMLElement>("[data-scroller]");
+      if (sc) {
+        const sr = sc.getBoundingClientRect();
+        const r0 = src.getBoundingClientRect();
+        if (r0.bottom < sr.top + 40 || r0.top > sr.bottom - 40) sc.scrollTop += r0.top + r0.height / 2 - (sr.top + sr.height / 2);
+      }
+      const a = src.getBoundingClientRect();
+      const b = slide.getBoundingClientRect();
+      const dx = a.left + a.width / 2 - (b.left + b.width / 2);
+      const dy = a.top + a.height / 2 - (b.top + b.height / 2);
+      const s = a.width / Math.max(1, b.width);
+      const anim = flip.animate([{ transform: "translate3d(0,0,0) scale(1)" }, { transform: `translate3d(${dx}px,${dy}px,0) scale(${s})` }], {
+        duration: dur,
+        easing: MOVE,
+        fill: "forwards",
+      });
+      anim.onfinish = finishClose;
+    }
+    window.setTimeout(finishClose, dur + 260);
+  }, [getSource, finishClose]);
+
+  const go = useCallback(
+    (dir: number, force = false) => {
+      if (closing.current || N < 2) return;
+      const now = performance.now();
+      if (!force && now - lastNav.current < 220) return;
+      lastNav.current = now;
+      curRef.current = (((curRef.current + dir) % N) + N) % N;
+      setCur(curRef.current);
+      place(true);
+    },
+    [N, place],
+  );
+
+  /* mount: put every picture in place, then grow the clicked one from where it sits in the gallery */
+  useLayoutEffect(() => {
+    place(false);
+    const src = getSource(startIndex);
+    const flip = flipEls.current[startIndex];
+    const slide = slideEls.current[startIndex];
+    if (src && flip && slide) {
+      const a = src.getBoundingClientRect();
+      const b = slide.getBoundingClientRect();
+      const dx = a.left + a.width / 2 - (b.left + b.width / 2);
+      const dy = a.top + a.height / 2 - (b.top + b.height / 2);
+      const s = a.width / Math.max(1, b.width);
+      const anim = flip.animate([{ transform: `translate3d(${dx}px,${dy}px,0) scale(${s})` }, { transform: "translate3d(0,0,0) scale(1)" }], {
+        duration: 820,
+        easing: MOVE,
+        fill: "both",
+      });
+      anim.onfinish = () => anim.cancel();
+    }
+    backRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600, easing: SMOOTH, fill: "forwards" });
+    const t = window.setTimeout(() => setBarOn(true), 420);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* stage resized → re-measure and re-place without animation */
+  useEffect(() => {
+    const onResize = () => setBox(getBox());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [getBox]);
+  useLayoutEffect(() => {
+    place(false);
+  }, [box.w, box.h, place]);
+
+  /* keyboard (Esc closes ONLY the lightbox) + wheel */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation();
+        close();
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") go(1);
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") go(-1);
+    };
+    window.addEventListener("keydown", onKey, true);
+
+    const el = rootRef.current;
+    let lastEvt = 0;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const now = performance.now();
+      const fresh = now - lastEvt > 140; // one gesture = one picture, however long the trackpad keeps gliding
+      lastEvt = now;
+      const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (!fresh || Math.abs(d) < 4) return;
+      go(d > 0 ? 1 : -1);
+    };
+    el?.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      el?.removeEventListener("wheel", onWheel);
+    };
+  }, [close, go]);
+
+  /* swipe: left / right changes picture, down closes */
+  const sw = useRef({ id: -1, x0: 0, y0: 0, t0: 0, dx: 0, dy: 0, axis: "" as "" | "x" | "y" });
+  const onDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" || closing.current) return;
+    if ((e.target as HTMLElement).closest("[data-lb-ui]")) return;
+    sw.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), dx: 0, dy: 0, axis: "" };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const s = sw.current;
+    if (s.id !== e.pointerId) return;
+    s.dx = e.clientX - s.x0;
+    s.dy = e.clientY - s.y0;
+    if (!s.axis && Math.max(Math.abs(s.dx), Math.abs(s.dy)) > 8) s.axis = Math.abs(s.dx) > Math.abs(s.dy) ? "x" : "y";
+    if (s.axis === "x") {
+      drag.current.active = true;
+      drag.current.x = s.dx;
+      place(false);
+    }
+  };
+  const onUp = (e: React.PointerEvent) => {
+    const s = sw.current;
+    if (s.id !== e.pointerId) return;
+    s.id = -1;
+    const v = s.dx / Math.max(1, performance.now() - s.t0);
+    if (s.axis === "x") {
+      drag.current.active = false;
+      drag.current.x = 0;
+      if (Math.abs(s.dx) > 60 || Math.abs(v) > 0.45) go(s.dx < 0 ? 1 : -1, true);
+      else place(true);
+    } else if (s.axis === "y" && s.dy > 110) {
+      close();
+    }
+  };
+
+  return createPortal(
+    <div
+      ref={rootRef}
+      data-work-portal
+      data-lightbox
+      className="fixed z-[55] overflow-hidden select-none"
+      style={{
+        left: box.l,
+        top: box.t,
+        width: box.w,
+        height: box.h,
+        borderRadius: isDesktop ? 16 : 0,
+        touchAction: "none",
+      }}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+    >
+      <style>{`@keyframes lb-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(6px)}}.lb-nudge{animation:lb-nudge 1.6s ${SMOOTH} infinite}`}</style>
+      <div ref={backRef} style={{ position: "absolute", inset: 0, background: "#050505", opacity: 0 }} />
+
+      {blocks.map((b, i) => {
+        const f = fit(b);
+        return (
+          <div
+            key={i}
+            ref={(el) => {
+              slideEls.current[i] = el;
+            }}
+            style={{ position: "absolute", left: (box.w - f.w) / 2, top: padT + (maxH - f.h) / 2, width: f.w, height: f.h, willChange: "transform" }}
+          >
+            <div
+              ref={(el) => {
+                flipEls.current[i] = el;
+              }}
+              style={{
+                width: "100%",
+                height: "100%",
+                backgroundImage: b.src ? `url(${b.src})` : b.bg,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+                borderRadius: isDesktop ? 0 : 8,
+                willChange: "transform",
+              }}
+            />
+          </div>
+        );
+      })}
+
+      {/* bottom bar — desktop: counter · PREV ■ NEXT · CLOSE   |   mobile: counter · CLOSE (swipe to browse) */}
+      <div
+        data-lb-ui
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: isDesktop ? 38 : "max(26px, env(safe-area-inset-bottom))",
+          display: "grid",
+          gridTemplateColumns: "1fr auto 1fr",
+          alignItems: "center",
+          padding: isDesktop ? "0 max(32px, 9%)" : "0 22px",
+          opacity: barOn ? 1 : 0,
+          transition: `opacity ${barOn ? 450 : 200}ms ${SMOOTH}`,
+          pointerEvents: barOn ? "auto" : "none",
+          fontFamily: MONO,
+          fontSize: 12,
+          letterSpacing: "0.06em",
+        }}
+      >
+        <span style={{ justifySelf: "start" }}>
+          <span style={{ color: "#fff" }}>{cur + 1}</span>
+          <span style={{ color: "rgba(255,255,255,.4)" }}>/{N}</span>
+        </span>
+
+        {isDesktop && (
+          <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <button type="button" data-cursor="" onClick={() => go(-1)} style={lbBtn}>
+              Prev
+            </button>
+            <span style={{ width: 5, height: 5, background: "rgba(255,255,255,.4)" }} />
+            <button type="button" data-cursor="" onClick={() => go(1)} style={lbBtn}>
+              Next
+            </button>
+          </span>
+        )}
+
+        {!isDesktop && (
+          <span aria-hidden style={{ display: "flex", alignItems: "center", gap: 8, color: "rgba(255,255,255,.6)", visibility: N > 1 ? "visible" : "hidden" }}>
+            SWIPE
+            <span className="lb-nudge" style={{ display: "inline-block" }}>
+              →
+            </span>
+          </span>
+        )}
+
+        <button type="button" data-cursor="" onClick={close} style={{ ...lbBtn, justifySelf: "end" }}>
+          Close
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/* ───────────────────────── main ───────────────────────── */
+
 type PanelRect = { l: number; t: number; w: number; h: number; r: string };
-type Morph = { W: number; H: number; cx: number; cy: number; s: number; ix: number; iy: number; project: Project };
+/** the picture that grows out of the NEXT block: start rect (x, y, w, h) → whole panel (W × H) */
+type Morph = { W: number; H: number; x: number; y: number; w: number; h: number; project: Project };
 
 export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo, onCloseStart, onClose, onNext }: Props) {
   const [shown, setShown] = useState(false);
   const [closing, setClosing] = useState(false);
   const [leaving, setLeaving] = useState(false); // NEXT is travelling
-  const [textShown, setTextShown] = useState(false); // drives every text reveal in the info panel
+  const [textShown, setTextShown] = useState(false); // drives every text reveal (info panel / cover title)
   const [morph, setMorph] = useState<Morph | null>(null);
+  const [tintProject, setTintProject] = useState<Project | null>(null); // colours of the project we are travelling to
+  const [lb, setLb] = useState<number | null>(null); // open lightbox picture
   const wrapRef = useRef<HTMLDivElement>(null);
   const morphRef = useRef<HTMLDivElement>(null);
+  const infoPanelRef = useRef<HTMLDivElement>(null);
   const lastId = useRef(project.id);
   const [sheet, setSheet] = useState(false);
+  const [sheetRun, setSheetRun] = useState(false); // mobile: info texts resolve the first time the sheet opens
   const [dark, setDark] = useState(false);
   const busy = useRef(false);
   const startShade = useRef(geo.shade).current;
@@ -182,6 +623,12 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
   const nextRef = useRef<HTMLDivElement>(null);
   const nextTextRef = useRef<HTMLDivElement>(null);
   const nextImgRef = useRef<HTMLDivElement>(null);
+  const galRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const tintTimer = useRef(0);
+  const onNextRef = useRef(onNext);
+  onNextRef.current = onNext;
+  const lbRef = useRef<number | null>(null);
+  lbRef.current = lb;
 
   useEffect(() => {
     let r2 = 0;
@@ -194,8 +641,13 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
     return () => {
       cancelAnimationFrame(r1);
       cancelAnimationFrame(r2);
+      clearTimeout(tintTimer.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (sheet) setSheetRun(true);
+  }, [sheet]);
 
   /* theme: follow whatever the clock panel is doing */
   useLayoutEffect(() => {
@@ -260,56 +712,60 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
     setTextShown(false);
     onCloseStart();
     scrollerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-    window.setTimeout(onClose, 1000);
+    window.setTimeout(onClose, 1400); // the panel fade-out (200ms delay + 1000ms) must finish before we unmount
   }, [onClose, onCloseStart]);
 
+  /* NEXT: measure the picture block, then mount the growing layer (animated in the effect below) */
   const requestNext = useCallback(() => {
-    if (busy.current) return;
+    if (busy.current || lbRef.current !== null) return;
     const wrap = wrapRef.current;
     const box = nextImgRef.current?.parentElement;
     if (!wrap || !box) return;
     busy.current = true;
     const wb = wrap.getBoundingClientRect();
     const r = box.getBoundingClientRect();
-    const W = wb.width;
-    const H = wb.height;
-    // the picture is a W×H cover layer: scale + crop it so it covers exactly the NEXT picture box
-    const s = Math.max(r.width / W, r.height / H);
-    setLeaving(true);
-    setTextShown(false); // current texts sink away / fade while the picture grows
-    setMorph({
-      W,
-      H,
-      s,
-      cx: r.left - wb.left + r.width / 2 - W / 2,
-      cy: r.top - wb.top + r.height / 2 - H / 2,
-      ix: Math.max(0, (W - r.width / s) / 2),
-      iy: Math.max(0, (H - r.height / s) / 2),
-      project: next,
-    });
+    setLeaving(true); // the NEXT word slides up out of its mask
+    setTextShown(false); // current texts / cover title sink away
+    setSheet(false);
+    setMorph({ W: wb.width, H: wb.height, x: r.left - wb.left, y: r.top - wb.top, w: r.width, h: r.height, project: next });
+    // the left panel keeps its place and only its colour cross-fades – a moment after the picture starts to grow
+    clearTimeout(tintTimer.current);
+    tintTimer.current = window.setTimeout(() => setTintProject(next), 380);
   }, [next]);
 
-  /* run the zoom, then hand over to the new project (this component stays mounted) */
+  /* grow the next picture from its block to the whole panel, then hand over to the new project (we stay mounted) */
   useLayoutEffect(() => {
     const el = morphRef.current;
     if (!morph || !el) return;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      onNextRef.current();
+    };
     const a = el.animate(
       [
-        { transform: `translate3d(${morph.cx}px,${morph.cy}px,0) scale(${morph.s})`, clipPath: `inset(${morph.iy}px ${morph.ix}px)` },
-        { transform: "translate3d(0,0,0) scale(1)", clipPath: "inset(0px 0px)" },
+        { left: `${morph.x}px`, top: `${morph.y}px`, width: `${morph.w}px`, height: `${morph.h}px` },
+        { left: "0px", top: "0px", width: `${morph.W}px`, height: `${morph.H}px` },
       ],
-      { duration: 900, easing: "cubic-bezier(.7,0,.2,1)", fill: "forwards" },
+      { duration: 950, delay: 140, easing: MOVE, fill: "both" },
     );
-    a.onfinish = () => onNext();
-    return () => a.cancel();
-  }, [morph, onNext]);
+    a.onfinish = finish;
+    const fallback = window.setTimeout(finish, 1700); // e.g. the tab was in the background
+    return () => {
+      a.cancel();
+      clearTimeout(fallback);
+    };
+  }, [morph]);
 
-  /* the project prop changed (after NEXT): reset the scroller, drop the morph layer, then reveal the new texts */
+  /* the project prop changed (after NEXT): reset the scrollers, drop the growing layer, then reveal the new texts */
   useLayoutEffect(() => {
     if (lastId.current === project.id) return;
     lastId.current = project.id;
-    const sc = scrollerRef.current;
-    if (sc) sc.scrollTop = 0;
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+    if (infoPanelRef.current) infoPanelRef.current.scrollTop = 0;
+    setSheetRun(false);
+    setTintProject(null);
     let r2 = 0;
     const r1 = requestAnimationFrame(() => {
       r2 = requestAnimationFrame(() => {
@@ -320,7 +776,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
     const t = window.setTimeout(() => {
       setTextShown(true);
       busy.current = false;
-    }, 420);
+    }, 380);
     return () => {
       cancelAnimationFrame(r1);
       cancelAnimationFrame(r2);
@@ -330,7 +786,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || lbRef.current !== null) return;
       if (sheet) setSheet(false);
       else requestClose();
     };
@@ -338,7 +794,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
     return () => window.removeEventListener("keydown", onKey);
   }, [sheet, requestClose]);
 
-  /* NEXT block parallax + (desktop) smoothed wheel */
+  /* Each detail viewport owns its wheel input and eases independently of the carousel. */
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
@@ -352,59 +808,128 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
     parallax();
     el.addEventListener("scroll", parallax, { passive: true });
 
-    let cleanup = () => {};
-    if (isDesktop) {
-      let target = el.scrollTop;
-      let cur = target;
+    const wheelViewports = [el, ...(infoPanelRef.current ? [infoPanelRef.current] : [])];
+    const detachWheel = wheelViewports.map((viewport) => {
+      let target = viewport.scrollTop;
+      let current = target;
       let running = false;
       let raf = 0;
       let last = 0;
+
       const tick = (now: number) => {
         const dt = Math.min(0.05, (now - (last || now)) / 1000);
         last = now;
-        cur += (target - cur) * (1 - Math.exp(-dt * 7.5)); // frame-rate independent smoothing
-        if (Math.abs(target - cur) < 0.4) {
-          cur = target;
+        current += (target - current) * (1 - Math.exp(-dt * 7.5));
+        if (Math.abs(target - current) < 0.4) {
+          current = target;
           running = false;
         }
-        el.scrollTop = cur;
+        viewport.scrollTop = current;
         if (running) raf = requestAnimationFrame(tick);
       };
-      const onWheel = (e: WheelEvent) => {
-        e.preventDefault();
-        if (busy.current) return;
-        const max = el.scrollHeight - el.clientHeight;
+
+      const onWheel = (event: WheelEvent) => {
+        event.stopPropagation();
+        const rawDelta = event.deltaY || (event.shiftKey ? event.deltaX : 0);
+        if (!rawDelta) return;
+        const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? rawDelta * 40
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? rawDelta * viewport.clientHeight
+            : rawDelta;
+        const max = viewport.scrollHeight - viewport.clientHeight;
+        if (max <= 0) return;
+        event.preventDefault();
         if (!running) {
-          cur = el.scrollTop;
-          target = cur;
+          current = viewport.scrollTop;
+          target = current;
         }
-        target = clamp(target + e.deltaY * (e.deltaMode === 1 ? 40 : 1), 0, max);
-        if (!running) {
+        target = clamp(target + delta, 0, max);
+        if (!running && Math.abs(target - current) > 0.4) {
           running = true;
           last = 0;
           raf = requestAnimationFrame(tick);
         }
       };
-      el.addEventListener("wheel", onWheel, { passive: false });
-      cleanup = () => {
-        el.removeEventListener("wheel", onWheel);
+
+      viewport.addEventListener("wheel", onWheel, { passive: false });
+      return () => {
+        viewport.removeEventListener("wheel", onWheel);
         cancelAnimationFrame(raf);
       };
-    }
+    });
     return () => {
       el.removeEventListener("scroll", parallax);
-      cleanup();
+      detachWheel.forEach((detach) => detach());
     };
   }, [isDesktop]);
 
-  const rows: [string, string][] = [
-    ["INFO", project.description],
-    ["YEAR", project.year],
-    ["CATEGORY", project.category],
-    ["CLIENT", project.client],
-    ["INDUSTRY", project.industry],
-  ];
-  const pal = Palette(project, dark);
+  /* lightbox helpers */
+  const getSource = useCallback((i: number) => galRefs.current[i] ?? null, []);
+  const getBox = useCallback((): Box => {
+    const work = document.querySelector<HTMLElement>(".work-root");
+    const wb = work?.getBoundingClientRect();
+    let l = wb ? wb.left : 0;
+    const r = wb ? wb.right : window.innerWidth;
+    if (isDesktop) {
+      const clock = document.querySelector<HTMLElement>(".rc-panel:not(.rc-fs)");
+      if (clock) l = Math.min(l, clock.getBoundingClientRect().left);
+    }
+    return { l, t: wb ? wb.top : 0, w: r - l, h: wb ? wb.height : window.innerHeight };
+  }, [isDesktop]);
+  const closeLightbox = useCallback(() => setLb(null), []);
+
+  /* while travelling to the next project the panel already wears its colours */
+  const pal = Palette(tintProject ?? project, dark);
+  // While CLOSING the characters must stay "on": the wrapper's single opacity fade hides them. Switching `run` off would
+  // start hundreds of per-character transitions at the very moment the exit begins (that was the stutter).
+  const infoRun = isDesktop ? textShown || closing : sheetRun;
+
+  const infoContent = (
+    <div style={{ color: pal.fg }}>
+      <section style={{ marginBottom: 25 }}>
+        <Label color={pal.mute} run={infoRun} delay={0}>INFO</Label>
+        <p style={{ margin: "8px 0 6px", fontSize: 16, lineHeight: 1.35, fontWeight: 600 }}><ScrambleText text={project.hook} run={infoRun} delay={100} duration={600} /></p>
+        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: pal.mute }}><ScrambleText text={project.description} run={infoRun} delay={220} duration={900} /></p>
+      </section>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px 20px", padding: "16px 0", borderTop: `1px solid ${pal.line}`, borderBottom: `1px solid ${pal.line}`, marginBottom: 22 }}>
+        <section><Label color={pal.mute} run={infoRun} delay={100}>YEAR</Label><p style={infoValue}><ScrambleText text={project.year} run={infoRun} delay={220} duration={420} /></p></section>
+        <section><Label color={pal.mute} run={infoRun} delay={160}>CATEGORY</Label><p style={infoValue}><ScrambleText text={project.category} run={infoRun} delay={280} duration={520} /></p></section>
+        <section style={{ gridColumn: "1 / -1" }}><Label color={pal.mute} run={infoRun} delay={220}>ROLE</Label><p style={infoValue}><ScrambleText text={project.role} run={infoRun} delay={340} duration={700} /></p></section>
+      </div>
+
+      <section style={{ marginBottom: 22 }}>
+        <Label color={pal.mute} run={infoRun} delay={240}>KEY HIGHLIGHTS</Label>
+        <ul style={{ margin: "10px 0 0", paddingLeft: 18, display: "grid", gap: 8 }}>
+          {project.highlights.map((highlight, i) => <li key={highlight} style={{ fontSize: 12, lineHeight: 1.5 }}><ScrambleText text={highlight} run={infoRun} delay={320 + i * 70} duration={700} /></li>)}
+        </ul>
+      </section>
+
+      <section style={{ marginBottom: 22 }}>
+        <Label color={pal.mute} run={infoRun} delay={300}>TECH STACK</Label>
+        <p style={{ ...infoValue, lineHeight: 1.55 }}><ScrambleText text={project.techStack.join(" · ")} run={infoRun} delay={380} duration={750} /></p>
+      </section>
+
+      <section style={{ marginBottom: 22 }}>
+        <Label color={pal.mute} run={infoRun} delay={360}>TAGS</Label>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 9 }}>
+          {project.tags.map((tag, i) => <span key={tag} style={{ background: pal.fg, color: pal.bg, border: `1px solid ${pal.fg}`, borderRadius: 999, padding: "4px 9px", fontSize: 10, lineHeight: 1.2, transition: `background-color 900ms ${SMOOTH}, color 900ms ${SMOOTH}, border-color 900ms ${SMOOTH}` }}><ScrambleText text={tag} run={infoRun} delay={420 + i * 35} duration={360} /></span>)}
+        </div>
+      </section>
+
+      <section style={{ paddingTop: 14, borderTop: `1px solid ${pal.line}`, marginBottom: 8 }}>
+        <Label color={pal.mute} run={infoRun} delay={420}>LINKS</Label>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+          {project.links.length ? project.links.map((link) => link.href ? (
+            <a key={link.label} href={link.href} target="_blank" rel="noreferrer" style={{ color: pal.fg, textDecoration: "underline", textUnderlineOffset: 3, fontSize: 12 }}><ScrambleText text={`${link.label} ↗`} run={infoRun} delay={500} duration={420} /></a>
+          ) : (
+            <span key={link.label} style={{ color: pal.mute, fontSize: 12 }}><ScrambleText text={link.label} run={infoRun} delay={500} duration={420} /></span>
+          )) : <span style={{ fontSize: 12, color: pal.mute }}>No public links</span>}
+        </div>
+      </section>
+    </div>
+  );
 
   /* ───────── desktop info panel: cross-fades in over the clock half ───────── */
   const leftPanel =
@@ -412,6 +937,8 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
       ? createPortal(
           <div
             data-work-portal
+            data-detail-viewport
+            ref={infoPanelRef}
             className="fixed z-[44] overflow-hidden"
             style={{
               ...(panel
@@ -419,43 +946,38 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
                 : { left: 0, top: 0, bottom: 0, width: leftWidth, borderRadius: 16 }),
               backgroundColor: pal.bg,
               color: pal.fg,
-              clipPath: "inset(0 round 16px)",
+              // (no clip-path here: the border-radius already rounds the corners, and a clip-path forces a mask
+              //  layer that makes the opacity fade stutter over the live clock)
               opacity: shown ? 1 : 0,
-              transition: `opacity ${shown ? 520 : 460}ms ${SMOOTH}, background-color 600ms ${SMOOTH}, color 600ms ${SMOOTH}`,
+              willChange: "opacity",
+              // entry: a beat after the picture starts easing.  exit: the TEXT goes first (see below), then the empty panel
+              // dissolves slowly on a sine curve, revealing the clock.
+              transition: shown
+                ? `opacity 1100ms ${FADE} 120ms, background-color 900ms ${FADE}, color 900ms ${FADE}`
+                : `opacity 1000ms ${FADE_OUT} 200ms, background-color 900ms ${FADE}, color 900ms ${FADE}`,
               pointerEvents: shown ? "auto" : "none",
+              overflowY: "auto",
+              padding: "120px clamp(24px, 3.4vw, 52px) 32px",
+              boxSizing: "border-box",
             }}
           >
             <h1
-              className="absolute left-[52px] right-[52px] top-[82px] m-0 font-semibold"
-              style={{ fontSize: "clamp(44px,4.1vw,78px)", lineHeight: 1.05, letterSpacing: "-0.045em" }}
+              className="m-0 mb-8 font-semibold"
+              style={{ fontSize: "clamp(38px,3.5vw,66px)", lineHeight: 0.98, letterSpacing: "-0.045em" }}
             >
-              <Rise show={textShown} delay={leaving ? 0 : 260}>
-                {project.title}
+              <Rise show={textShown} delay={leaving ? 0 : 420}>
+                <ScrambleText text={project.title} run={textShown || closing} delay={leaving ? 0 : 420} duration={700} />
               </Rise>
             </h1>
-            <dl className="absolute left-[52px] right-[52px] m-0" style={{ top: "30%" }}>
-              {rows.map(([k, v], i) => (
-                <div key={k} className="relative grid py-[14px]" style={{ gridTemplateColumns: "44% 1fr" }}>
-                  {i > 0 && (
-                    <span
-                      className="absolute left-0 top-0 h-px w-full"
-                      style={{
-                        background: pal.line,
-                        transformOrigin: "0 50%",
-                        transform: textShown ? "scaleX(1)" : "scaleX(0)",
-                        transition: textShown ? `transform 1100ms ${EASE} ${420 + i * 90}ms` : "transform 300ms ease",
-                      }}
-                    />
-                  )}
-                  <dt style={{ fontFamily: MONO, fontSize: 11, letterSpacing: "0.06em", color: pal.mute }}>
-                    <ScrambleText text={k} run={textShown} delay={420 + i * 90} duration={380} />
-                  </dt>
-                  <dd className="m-0" style={{ fontSize: 14, lineHeight: 1.45, letterSpacing: "-0.01em" }}>
-                    <ScrambleText text={v} run={textShown} delay={520 + i * 110} duration={i === 0 ? 1100 : 520} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <div
+              style={{
+                opacity: textShown ? 1 : 0,
+                willChange: "opacity",
+                transition: `opacity ${textShown ? 800 : 550}ms ${textShown ? FADE : SMOOTH} ${textShown ? 380 : 0}ms`,
+              }}
+            >
+              {infoContent}
+            </div>
           </div>,
           document.body,
         )
@@ -470,6 +992,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
         <div
           ref={scrollerRef}
           data-scroller
+          data-detail-viewport
           className="detail-scroll absolute inset-0 overflow-y-auto overflow-x-hidden"
           style={
             {
@@ -477,13 +1000,15 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
               containerType: "size",
               overscrollBehavior: "contain",
               touchAction: "pan-y",
+              WebkitOverflowScrolling: "touch",
               display: "flex",
               flexDirection: "column",
             } as React.CSSProperties
           }
         >
-          <Hero project={project} geo={geo} shown={shown} closing={closing} startShade={startShade} />
+          <Hero project={project} geo={geo} shown={shown} closing={closing} startShade={startShade} isDesktop={isDesktop} textShown={textShown} />
 
+          {/* pictures only – on phones the details live behind the "i" button */}
           <div
             style={{
               display: "flex",
@@ -494,7 +1019,15 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
             }}
           >
             {blocks.map((b, i) => (
-              <Block key={i} b={b} desktop={isDesktop} />
+              <Block
+                key={`${project.id}-${i}`}
+                b={b}
+                desktop={isDesktop}
+                onOpen={() => setLb(i)}
+                innerRef={(el) => {
+                  galRefs.current[i] = el;
+                }}
+              />
             ))}
           </div>
 
@@ -514,18 +1047,18 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
           >
             <div style={{ overflow: "hidden", textAlign: "center", paddingTop: "3cqh" }}>
               <div style={{ transform: leaving ? "translate3d(0,-118%,0)" : "translate3d(0,0,0)", transition: `transform ${leaving ? 650 : 0}ms ${EASE}` }}>
-              <div
-                ref={nextTextRef}
-                style={{
-                  fontWeight: 600,
-                  lineHeight: 0.82,
-                  letterSpacing: "-0.055em",
-                  fontSize: isDesktop ? "min(24cqw,34cqh)" : "31cqw",
-                  willChange: "transform",
-                }}
-              >
-                NEXT
-              </div>
+                <div
+                  ref={nextTextRef}
+                  style={{
+                    fontWeight: 600,
+                    lineHeight: 0.82,
+                    letterSpacing: "-0.055em",
+                    fontSize: isDesktop ? "min(24cqw,34cqh)" : "31cqw",
+                    willChange: "transform",
+                  }}
+                >
+                  NEXT
+                </div>
               </div>
             </div>
             <button
@@ -542,7 +1075,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
                 className="flex justify-between"
                 style={{ marginTop: 10, fontFamily: MONO, fontSize: 10, letterSpacing: "0.06em", color: "rgba(244,236,230,.55)" }}
               >
-                <span>{next.year}</span>
+                <span>{previewYear(next.year)}</span>
                 <span>NEXT PROJECT</span>
                 <span>{next.category.toUpperCase()}</span>
               </div>
@@ -551,21 +1084,22 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
           </div>
         </div>
 
-        {/* NEXT: the next picture grows out of its block to the whole panel */}
+        {/* NEXT: the next picture grows out of its block to the whole panel.
+            It MUST carry `work-responsive-cover` – that class is what turns the --work-cover-* variables into a
+            background-image (without it this layer is transparent and nothing visibly grows). */}
         {morph && (
           <div
             ref={morphRef}
-            className="pointer-events-none absolute left-0 top-0"
+            className="work-responsive-cover pointer-events-none absolute"
             style={{
               ...coverImageVars(morph.project),
               zIndex: 25,
-              width: morph.W,
-              height: morph.H,
+              left: morph.x,
+              top: morph.y,
+              width: morph.w,
+              height: morph.h,
               backgroundSize: "cover",
               backgroundPosition: "center",
-              transform: `translate3d(${morph.cx}px,${morph.cy}px,0) scale(${morph.s})`,
-              clipPath: `inset(${morph.iy}px ${morph.ix}px)`,
-              willChange: "transform, clip-path",
             }}
           />
         )}
@@ -582,8 +1116,8 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
               background: "#000",
               border: 0,
               borderRadius: 7,
-              opacity: shown ? 1 : 0,
-              transition: `opacity 500ms ease ${shown ? 700 : 0}ms`,
+              opacity: shown && !leaving ? 1 : 0,
+              transition: `opacity 500ms ease ${shown && !leaving ? 700 : 0}ms`,
             }}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="1.4">
@@ -602,8 +1136,8 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
               className="absolute bottom-[14px] left-[14px] z-40 flex h-[42px] w-[42px] items-center justify-center"
               style={{
                 ...mobileBtn,
-                opacity: shown && !sheet ? 1 : 0,
-                pointerEvents: shown && !sheet ? "auto" : "none",
+                opacity: shown && !sheet && !leaving ? 1 : 0,
+                pointerEvents: shown && !sheet && !leaving ? "auto" : "none",
                 transition: "opacity 400ms ease",
               }}
             >
@@ -616,9 +1150,9 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
               className="absolute bottom-[14px] right-[14px] z-40 flex h-[42px] w-[42px] items-center justify-center"
               style={{
                 ...mobileBtn,
-                opacity: shown && !sheet ? 1 : 0,
-                pointerEvents: shown && !sheet ? "auto" : "none",
-                transition: `opacity ${shown ? 500 : 300}ms ease ${shown && !sheet ? 600 : 0}ms`,
+                opacity: shown && !sheet && !leaving ? 1 : 0,
+                pointerEvents: shown && !sheet && !leaving ? "auto" : "none",
+                transition: `opacity ${shown ? 500 : 300}ms ease ${shown && !sheet && !leaving ? 600 : 0}ms`,
               }}
             >
               <svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
@@ -645,18 +1179,15 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
               >
                 × CLOSE
               </button>
-              {rows.map(([k, v], i) => (
-                <div key={k} style={{ padding: "16px 0", borderTop: i > 0 ? `1px solid ${pal.sheetLine}` : 0 }}>
-                  <div style={{ fontFamily: MONO, fontSize: 11, letterSpacing: "0.06em", color: pal.mute, marginBottom: 8 }}>{k}</div>
-                  <div style={{ fontSize: 14, lineHeight: 1.5 }}>
-                    <ScrambleText text={v} run={sheet} delay={150 + i * 90} duration={i === 0 ? 700 : 380} />
-                  </div>
-                </div>
-              ))}
+              {infoContent}
             </div>
           </>
         )}
       </div>
+
+      {lb !== null && typeof document !== "undefined" && (
+        <Lightbox blocks={blocks} startIndex={lb} isDesktop={isDesktop} getBox={getBox} getSource={getSource} onClose={closeLightbox} />
+      )}
     </>
   );
 }

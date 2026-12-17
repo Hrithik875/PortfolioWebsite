@@ -1,7 +1,7 @@
 "use client";
 
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { ACCENT, coverImageVars, PROJECTS, type Project } from "./Projects";
+import { ACCENT, coverImageVars, previewYear, PROJECTS, type Project } from "./Projects";
 import ProjectDetail, { type CoverGeo } from "./ProjectDetail";
 
 /**
@@ -223,7 +223,7 @@ type Motion = {
 
 export default function WorkSection({
   projects = PROJECTS,
-  leftPanelWidth = "42.3%",
+  leftPanelWidth = "41%",
   enableKeys = true,
 }: {
   projects?: Project[];
@@ -504,7 +504,7 @@ export default function WorkSection({
       /* title list: rise in (centre row first), then follow the scroll position */
       const pitch = desk ? 40 : 27;
       const opT = desk ? [1, 0.7, 0, 0] : [1, 0.8, 0.36, 0];
-      const scT = desk ? [1, 0.64, 0.5, 0.5] : [1, 0.86, 0.74, 0.7];
+      const scT = desk ? [1, 0.58, 0.42, 0.36] : [1, 0.55, 0.4, 0.34];
       for (let i = 0; i < n; i++) {
         const d = D[i];
         if (d === undefined) continue;
@@ -610,6 +610,7 @@ export default function WorkSection({
      * fast burst adds more, so quick scrolling flies through many projects (the spring keeps it smooth).
      */
     const onWheel = (e: WheelEvent) => {
+      if ((e.target as Element | null)?.closest?.("[data-detail-viewport]")) return;
       if (openRef.current !== null) return; // the detail scroller owns the wheel
       e.preventDefault();
       if (locked()) return;
@@ -687,6 +688,7 @@ export default function WorkSection({
       S.target = clamp(dest, start - 5, start + 5);
     };
     const onDown = (e: PointerEvent) => {
+      if ((e.target as Element | null)?.closest?.("[data-detail-viewport]")) return;
       if (locked()) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       S.dragging = false;
@@ -740,8 +742,8 @@ export default function WorkSection({
 
   const vars = (
     isDesktop
-      ? { "--half": "64px", "--fs": "22px", "--tickw": "44px", "--tickh": "120px", "--edge": "40px", "--edgefs": "13px" }
-      : { "--half": "34px", "--fs": "15px", "--tickw": "32px", "--tickh": "84px", "--edge": "14px", "--edgefs": "10px" }
+      ? { "--half": "64px", "--fs": "20px", "--tickw": "44px", "--tickh": "120px", "--edge": "32px", "--edgefs": "13px" }
+      : { "--half": "34px", "--fs": "15px", "--tickw": "32px", "--tickh": "84px", "--edge": "12px", "--edgefs": "10px" }
   ) as React.CSSProperties;
 
   const rowStyle: React.CSSProperties = {
@@ -775,14 +777,15 @@ export default function WorkSection({
       ref={rootRef}
       className="work-root relative h-full w-full select-none overflow-hidden bg-black min-[1009px]:rounded-[16px]"
       style={{
-        touchAction: "none",
+        touchAction: openIndex !== null ? "auto" : "none",
         isolation: "isolate",
         clipPath: isDesktop ? "inset(0 round 16px)" : undefined,
         ...vars,
       }}
       aria-label="Selected work"
+      data-project-viewport
     >
-      <style>{`@media (pointer:fine){.work-root,.work-root *,[data-work-portal],[data-work-portal] *{cursor:none!important}}
+      <style>{`@media (pointer:fine){.work-root,.work-root *{cursor:none!important}}
 .work-responsive-cover{background-image:var(--work-cover-desktop)}@media(max-width:1008px){.work-responsive-cover{background-image:var(--work-cover-mobile)}}
 .detail-scroll{scrollbar-width:none}.detail-scroll::-webkit-scrollbar{display:none}`}</style>
 
@@ -851,7 +854,12 @@ export default function WorkSection({
               }}
               style={{ ...rowStyle, left: "calc(50% + var(--half))", transformOrigin: "0% 50%" }}
             >
-              {p.title}
+              {p.mobileTitle ? (
+                <>
+                  <span className="hidden min-[1009px]:inline">{p.title}</span>
+                  <span className="min-[1009px]:hidden">{p.mobileTitle}</span>
+                </>
+              ) : p.title}
             </div>
           </React.Fragment>
         ))}
@@ -878,7 +886,7 @@ export default function WorkSection({
           ))}
         </div>
 
-        <Readout ref={readoutRef} years={projects.map((p) => p.year)} edgeStyle={edgeStyle} />
+        <Readout ref={readoutRef} years={projects.map((p) => previewYear(p.year))} edgeStyle={edgeStyle} />
       </div>
 
       {/* custom cursor */}
