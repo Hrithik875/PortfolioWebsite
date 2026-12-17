@@ -283,8 +283,9 @@ export function About() {
         const tl = gsap.timeline({
           scrollTrigger: USE_HERO_3D
             ? {
-                start: () => rootTop() - 0.18 * vh(),
-                end: () => rootTop() + 0.12 * vh(),
+                // mobile: the hero now hands over earlier (see Hero3D), so the headline starts earlier too
+                start: () => rootTop() - (mobile ? 0.40 : 0.18) * vh(),
+                end: () => rootTop() + (mobile ? -0.10 : 0.12) * vh(),
                 scrub: scrubT,
                 invalidateOnRefresh: true,
               }
@@ -323,7 +324,7 @@ export function About() {
         if (mobile) {
           // paragraph, then INFO, then portrait: starts where the headline ends, no overlaps
           const from = () =>
-            USE_HERO_3D ? rootTop() + 0.12 * vh() : headTl?.scrollTrigger?.end ?? rootTop();
+            USE_HERO_3D ? rootTop() - 0.10 * vh() : headTl?.scrollTrigger?.end ?? rootTop();
           gsap.set(block, { clearProps: "opacity,filter" });
           gsap.set(paraEl, { clearProps: "filter" });
           const tl = gsap.timeline({

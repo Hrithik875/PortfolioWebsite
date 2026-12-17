@@ -242,10 +242,14 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
         neonWrap.current.style.opacity = layerOpacity;
         neonWrap.current.style.visibility = layerVis;
       }
+      // Small screens: hand over to About earlier and linearly, so there is no stretch of blank
+      // screen to scroll through once the lens fills the view (About's mobile headline reveal is
+      // shifted to match, see About.tsx).
+      const compact = window.innerWidth <= 1023;
       // safety cover in the page colour once the lens fills the screen
-      cover.current.style.opacity = String(ease(range(p, 0.88, 0.92)));
+      cover.current.style.opacity = String(compact ? range(p, 0.865, 0.885) : ease(range(p, 0.88, 0.92)));
       // open up the next section, which is waiting underneath
-      const out = ease(range(p, 0.93, 1));
+      const out = compact ? range(p, 0.885, 0.94) : ease(range(p, 0.93, 1));
       pin.current.style.opacity = String(1 - out);
       pin.current.style.visibility = out === 1 ? 'hidden' : 'visible';
     };
