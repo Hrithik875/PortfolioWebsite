@@ -456,6 +456,13 @@ const INITIAL_PATH = buildLiquidPath(60, 60, 0, 1);
 
 const phaseForScroll = (y: number): Phase => (y >= 250 ? "sphere" : y >= 50 ? "pill" : "top");
 
+/* /work is a sticky page (the carousel + detail scroll inside the page, the window itself never scrolls), so the
+   normal "scroll position -> top / pill / sphere" logic cannot work there. On THIS page (desktop only) the bar
+   rests as a sphere, opens when it is clicked, and folds back into the sphere on any scroll movement. */
+const isWorkPath = () => typeof window !== "undefined" && window.location.pathname.startsWith("/work");
+const phaseForPage = (y: number): Phase => (isWorkPath() ? "sphere" : phaseForScroll(y));
+const WORK_OPEN_GRACE = 250; // ms after a click-to-open during which trackpad inertia cannot fold the bar again
+
 const NAV_LINKS = [
   { name: "Work", href: "/work" },
   { name: "Research", href: "/research" },
@@ -643,6 +650,7 @@ export function Navbar() {
   const desktopRef = useRef(true);
   const reduceRef = useRef(false);
   const forcedRef = useRef(false);
+  const forcedAtRef = useRef(0); // when the bar was last opened by clicking the sphere
   const progRef = useRef(false);
   const progTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ctl = useRef<Record<string, Controls | undefined>>({});
@@ -1109,7 +1117,7 @@ export function Navbar() {
     const start = () => {
       if (cancelled) return;
       setGlassReady(true); // glass + logo fade in as the sphere
-      const target = phaseForScroll(window.scrollY || 0);
+      const target = phaseForPage(window.scrollY || 0);
       if (target === "sphere") go("sphere", true);
       else startTimer = setTimeout(() => go(target), reduceRef.current ? 0 : INTRO_DELAY);
     };
@@ -1130,7 +1138,7 @@ export function Navbar() {
       const wasDesktop = desktopRef.current;
       desktopRef.current = measure();
       if (!desktopRef.current) return;
-      if (!wasDesktop) go(phaseForScroll(window.scrollY || 0), true);
+      if (!wasDesktop) go(phaseForPage(window.scrollY || 0), true);
       else applyPhase(phaseRef.current, phaseRef.current, true);
       render();
     };
@@ -1162,6 +1170,18 @@ export function Navbar() {
 
     const handleDelta = (y: number, dy: number) => {
       if (!desktopRef.current || dy === 0) return;
+
+      // /work (desktop): any movement, up or down, folds an opened bar back into the sphere. Nothing else.
+      if (isWorkPath()) {
+        if (phaseRef.current !== "sphere" && performance.now() - forcedAtRef.current > WORK_OPEN_GRACE) {
+          forcedRef.current = false;
+          accum = 0;
+          reversalTimes = [];
+          lastPhaseChangeTime = performance.now();
+          go("sphere");
+        }
+        return;
+      }
 
       const now = performance.now();
       const currentDir = Math.sign(dy);
@@ -1316,7 +1336,7 @@ export function Navbar() {
     setPendingIdx(null);
     if (desktopRef.current && mounted) {
       requestAnimationFrame(() => {
-        go(phaseForScroll(window.scrollY || 0));
+        go(phaseForPage(window.scrollY || 0));
       });
     }
   }, [pathname, mounted, go]);
@@ -1436,6 +1456,7 @@ export function Navbar() {
 
   const forcePill = () => {
     forcedRef.current = true;
+    forcedAtRef.current = performance.now();
     go("pill");
   };
 

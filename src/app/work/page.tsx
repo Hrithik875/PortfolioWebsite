@@ -28,12 +28,12 @@ const ALL_LENSES: Lens[] = ["Build", "Ship", "Investigate", "Lead"];
 
 export default function WorkPage() {
   return (
-    <div className="fixed inset-0 grid grid-cols-1 min-[1009px]:grid-cols-[42.3%_1fr] min-[1009px]:gap-[10px] min-[1009px]:p-[10px]">
+    <div className="fixed inset-0 grid grid-cols-1 min-[1009px]:grid-cols-[41%_1fr] min-[1009px]:gap-[10px] min-[1009px]:p-[10px]">
       <div className="hidden min-[1009px]:block h-full min-h-0">
         <ClockPanel />
       </div>
       <div className="h-full min-h-0 relative">
-        <WorkSection leftPanelWidth="42.3%" />
+        <WorkSection leftPanelWidth="41%" />
       </div>
     </div>
   );
