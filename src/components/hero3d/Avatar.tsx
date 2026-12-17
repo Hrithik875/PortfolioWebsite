@@ -21,6 +21,7 @@ type Props = {
   layer: MutableRefObject<HTMLDivElement | null>; bg: MutableRefObject<string>;
   onMissClick?: () => void;
   outro?: boolean; model?: string; // outro: glasses already on, arms down
+  resumed?: boolean; // re-mounted after the canvas was released: skip the intro (rise + wave)
 };
 
 // lens: two glare stripes pass, the second one leaves the page colour behind it
@@ -86,10 +87,18 @@ function turn(node: THREE.Object3D, pitch: number, yaw: number) {
   node.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent));
 }
 
-export default function Avatar({ start, progress, onArrive, layer, bg, onMissClick, outro = false, model = MODEL }: Props) {
+export default function Avatar({ start, progress, onArrive, layer, bg, onMissClick, outro = false, resumed = false, model = MODEL }: Props) {
   const { scene, animations } = useGLTF(model);
   const { camera, gl, size } = useThree();
   const group = useRef<THREE.Group>(null);
+  const reduced = useRef(false); // read once + on change, not a matchMedia() allocation on every frame
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reduced.current = mq.matches;
+    const on = () => { reduced.current = mq.matches; };
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
 
   const rig = useMemo(() => {
     let head: THREE.Object3D | undefined, hips: THREE.Object3D | undefined;
@@ -210,7 +219,7 @@ export default function Avatar({ start, progress, onArrive, layer, bg, onMissCli
   }, [scene, animations]);
 
   const st = useRef({
-    time: outro ? 10 : 0, arrived: outro, waved: outro, current: 'idle', weights: { idle: 1 } as Record<string, number>, angryUntil: 0,
+    time: outro || resumed ? 10 : 0, arrived: outro || resumed, waved: outro || resumed, current: 'idle', weights: { idle: 1 } as Record<string, number>, angryUntil: 0,
     clock: 0, dragging: false, spin: 0,
     mouse: new THREE.Vector2(), look: new THREE.Vector2(), zoomIn: 0,
   });
@@ -303,7 +312,7 @@ export default function Avatar({ start, progress, onArrive, layer, bg, onMissCli
     const s = st.current, g = group.current!, dt = Math.min(rawDelta, 0.05);
     s.clock += dt;
     if (start) s.time += dt;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = reduced.current;
     const t = still ? s.time + 3 : s.time;
 
     // intro: rise, lift head, wave

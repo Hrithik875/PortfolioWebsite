@@ -20,6 +20,8 @@ const LINE_2 = 'I’m Hrithik M';
 const SCROLL_SCREENS = 3.5; // how long the hero stays pinned (also see Hero3DLoader)
 const range = (p: number, a: number, b: number) => gsap.utils.clamp(0, 1, (p - a) / (b - a));
 const ease = (t: number) => t * t * (3 - 2 * t);
+// Chrome Android reports deviceMemory (<= 4 GB = budget phone): drop MSAA / pixel ratio there
+const LOW_MEM = typeof navigator !== 'undefined' && ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4) <= 4;
 
 /** start: set to true when your site's intro reveal has finished */
 export default function Hero3D({ start = true }: { start?: boolean }) {
@@ -70,11 +72,12 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
     return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
   }, [techMounted]);
 
+  // also re-ignites the neon after it was unmounted (scrolled past) and the user scrolls back up
   useEffect(() => {
-    if (start) {
+    if (start && !done) {
       neonRef.current?.replay();
     }
-  }, [start]);
+  }, [start, done]);
 
   useEffect(() => {
     if (!arrived) return;
@@ -232,7 +235,10 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
     const render = (p: number) => {
       if (!layer.current || !cover.current || !pin.current) return;
       progress.current = p;
-      setDone(p >= 0.995);
+      // Once the hero is fully faded out, its WebGL canvas + neon are UNMOUNTED (not just paused), so the GPU
+      // memory is really freed. Hysteresis stops them from being created/destroyed over and over at the edge.
+      const doneAt = window.innerWidth <= 1023 ? 0.945 : 0.995;
+      setDone((d) => (p >= doneAt ? true : p < doneAt - 0.03 ? false : d));
       setTechLive(p < 0.3); // Avatar starts scaling the layer at 0.34
       const layerOpacity = String(1 - range(p, 0.44, 0.56));
       const layerVis = p < 0.56 ? 'visible' : 'hidden';
@@ -287,13 +293,15 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
     <section ref={section} className={s.hero}>
       <div ref={pin} className={`${s.pin} screen-full`}>
         <div ref={neonWrap} className={s.neon}>
-          <NeonReveal
-            ref={neonRef}
-            {...NEON_SETTINGS}
-            trigger="manual"
-            paused={!start || !onScreen || done || menuPaused}
-            backgroundColor={isLight ? '#ffffff' : '#000000'}
-          />
+          {!done && (
+            <NeonReveal
+              ref={neonRef}
+              {...NEON_SETTINGS}
+              trigger="manual"
+              paused={!start || !onScreen || menuPaused}
+              backgroundColor={isLight ? '#ffffff' : '#000000'}
+            />
+          )}
         </div>
         <div ref={layer} className={`${s.layer} screen-visible`}>
           <h1 className={s.title} aria-label="hey there! I’m Hrithik M">
@@ -348,10 +356,11 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
           </h1>
         </div>
         <div className={s.stage} data-hero-stage>
+          {!done && (
           <SafeCanvas
             poster={<div className="h-full w-full" aria-hidden="true" />}
-            frameloop={done || menuPaused ? 'never' : 'always'}
-            dpr={touch ? [1, 1.25] : [1, 1.5]}
+            frameloop={menuPaused ? 'never' : 'always'}
+            dpr={touch ? [1, LOW_MEM ? 1 : 1.25] : [1, 1.5]}
             camera={{ fov: 25 }}
             resize={{ offsetSize: true, scroll: false }}
           >
@@ -359,9 +368,10 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
             <directionalLight position={[2, 3, 4]} intensity={1.8} />
             <directionalLight position={[-3, 2, -3]} intensity={1.2} />
             <Suspense fallback={null}>
-              <Avatar start={start} progress={progress} onArrive={() => setArrived(true)} layer={layer} bg={bg} onMissClick={handleMissClick} />
+              <Avatar start={start} progress={progress} onArrive={() => setArrived(true)} resumed={arrived} layer={layer} bg={bg} onMissClick={handleMissClick} />
             </Suspense>
           </SafeCanvas>
+          )}
         </div>
         <div ref={cover} className={s.cover} />
       </div>

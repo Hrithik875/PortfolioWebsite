@@ -1,6 +1,7 @@
 'use client';
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
 import gsap from 'gsap';
 import * as THREE from 'three';
 import SafeCanvas from '@/components/SafeCanvas';
@@ -31,15 +32,47 @@ const LINES: [string, boolean][][] = [
 const TEXT_Y = { desktop: 0.66, phone: 0.72 }; // 1 = top of screen, 0 = middle
 const WORD_STAGGER = 0.45;
 
+const GALLERY_MODEL = '/models/avatar-web.glb?gallery';
+const TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+const LOW_MEM = typeof navigator !== 'undefined' && ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4) <= 4;
+// The cards are only ~half a phone screen wide, so big source images are shrunk before they go to the GPU
+const MAX_TEX = TOUCH ? (LOW_MEM ? 640 : 800) : 1280;
+
 const imageCache = new Map<string, THREE.Texture>();
+
+/** frees every project image from GPU + JS memory (they are reloaded from the HTTP cache when needed again) */
+function disposeCards() {
+  imageCache.forEach((t) => t.dispose());
+  imageCache.clear();
+}
 
 function projectTexture(color: string, i: number, src?: string) {
   if (src) {
     const key = encodeURI(src);
     const hit = imageCache.get(key);
     if (hit) return hit;
-    const t = new THREE.TextureLoader().load(key);
+    const t = new THREE.Texture(); // filled in once the image has loaded
     t.colorSpace = THREE.SRGBColorSpace;
+    t.generateMipmaps = false;     // one third less memory per card; linear filtering is enough at this size
+    t.minFilter = THREE.LinearFilter;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      const k = Math.min(1, MAX_TEX / (img.naturalWidth || MAX_TEX));
+      if (k < 1) {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k));
+        c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const x = c.getContext('2d')!;
+        x.imageSmoothingQuality = 'high';
+        x.drawImage(img, 0, 0, c.width, c.height);
+        t.image = c;
+      } else {
+        t.image = img;
+      }
+      t.needsUpdate = true;
+    };
+    img.src = key;
     imageCache.set(key, t);
     return t;
   }
@@ -212,6 +245,12 @@ export default function ProjectGallery() {
   const bg = useRef('rgb(0, 0, 0)');
   const noLayer = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  // The WebGL canvas, the neon canvas and the 2nd copy of the model exist ONLY while the gallery is within about
+  // one screen of the viewport. Before this, they were created at page load and stayed alive for the whole visit,
+  // on top of the hero's own canvases: that pile-up is what made mobile Chrome run out of GPU memory.
+  const [active, setActive] = useState(false);
+  const activeRef = useRef(false);
+  activeRef.current = active;
   const [neonActive, setNeonActive] = useState(false);
   const [sans, setSans] = useState('');
   const [fgColor, setFgColor] = useState('rgb(240, 240, 240)');
@@ -256,6 +295,16 @@ export default function ProjectGallery() {
     ]).finally(() => setSans(family));
     const view = new IntersectionObserver(([e]) => setVisible(e.isIntersecting));
     view.observe(el);
+    // two observers = hysteresis: mount at 1 screen away, release only beyond 2.5 screens away
+    const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) setActive(true); }, { rootMargin: '100% 0px 100% 0px' });
+    const far = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) return;
+      neonTriggered.current = false;
+      setNeonActive(false);
+      setActive(false);
+    }, { rootMargin: '250% 0px 250% 0px' });
+    near.observe(el);
+    far.observe(el);
 
     // Progress is read from the live layout on every tick. No cached trigger positions,
     // so it can't go stale while other sections are still loading and you keep scrolling.
@@ -275,7 +324,7 @@ export default function ProjectGallery() {
       if (neonWrap.current) {
         neonWrap.current.style.opacity = String(clamp((now - 0.17) / 0.03, 0, 1));
       }
-      if (now >= 0.18 && !neonTriggered.current) {
+      if (now >= 0.18 && !neonTriggered.current && activeRef.current && neonRef.current) {
         neonTriggered.current = true;
         setNeonActive(true);
         neonRef.current?.replay();
@@ -285,46 +334,57 @@ export default function ProjectGallery() {
       }
     };
     gsap.ticker.add(tick);
-    return () => { gsap.ticker.remove(tick); mo.disconnect(); view.disconnect(); };
+    return () => { gsap.ticker.remove(tick); mo.disconnect(); view.disconnect(); near.disconnect(); far.disconnect(); };
   }, []);
+
+  // gallery released: drop the card textures and the cached second copy of the model
+  useEffect(() => {
+    if (active) return;
+    disposeCards();
+    useGLTF.clear(GALLERY_MODEL);
+  }, [active]);
 
   return (
     <section ref={root} className={s.root} data-gallery>
       <div className={`${s.sticky} screen-full`}>
         <h2 className={s.srOnly}>Curiosity takes the lead. Ideas follow.</h2>
           <div ref={neonWrap} className={s.neon}>
-            <NeonReveal
-              ref={neonRef}
-              {...NEON_SETTINGS}
-              trigger="manual"
-              flicker={0}
-              paused={!neonActive || !visible || menuPaused}
-              backgroundColor={isLight ? '#ffffff' : '#000000'}
-            />
+            {active && (
+              <NeonReveal
+                ref={neonRef}
+                {...NEON_SETTINGS}
+                trigger="manual"
+                flicker={0}
+                paused={!neonActive || !visible || menuPaused}
+                backgroundColor={isLight ? '#ffffff' : '#000000'}
+              />
+            )}
           </div>
-          <SafeCanvas
-            className={s.canvas}
-            poster={<div className="h-full w-full" aria-hidden="true" />}
-            frameloop={menuPaused ? 'never' : 'always'}
-            onContextRestored={repaintCards}
-            dpr={[1, 1.5]}
-            camera={{ fov: 25 }}
-            resize={{ offsetSize: true, scroll: false }}
-          >
-            <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
-            <directionalLight position={[2, 3, 4]} intensity={1.8} />
-            <directionalLight position={[-3, 2, -3]} intensity={1.2} />
-            <Suspense fallback={null}>
-              {/* ?gallery = a second, independent copy of the model */}
-              <Avatar start outro model="/models/avatar-web.glb?gallery" progress={avatar}
-                onArrive={() => {}} layer={noLayer} bg={bg} />
-              <Warmup />
-            </Suspense>
-            <Suspense fallback={null}>
-              <Ring p={p} />
-              {sans && <Words p={p} fgColor={fgColor} sans={sans} />}
-            </Suspense>
-          </SafeCanvas>
+          {active && (
+            <SafeCanvas
+              className={s.canvas}
+              poster={<div className="h-full w-full" aria-hidden="true" />}
+              frameloop={menuPaused ? 'never' : 'always'}
+              onContextRestored={repaintCards}
+              dpr={TOUCH ? [1, LOW_MEM ? 1 : 1.25] : [1, 1.5]}
+              camera={{ fov: 25 }}
+              resize={{ offsetSize: true, scroll: false }}
+            >
+              <hemisphereLight args={['#ffffff', '#555566', 1.6]} />
+              <directionalLight position={[2, 3, 4]} intensity={1.8} />
+              <directionalLight position={[-3, 2, -3]} intensity={1.2} />
+              <Suspense fallback={null}>
+                {/* ?gallery = a second, independent copy of the model */}
+                <Avatar start outro model={GALLERY_MODEL} progress={avatar}
+                  onArrive={() => {}} layer={noLayer} bg={bg} />
+                <Warmup />
+              </Suspense>
+              <Suspense fallback={null}>
+                <Ring p={p} />
+                {sans && <Words p={p} fgColor={fgColor} sans={sans} />}
+              </Suspense>
+            </SafeCanvas>
+          )}
         <div ref={cover} className={s.cover} />
       </div>
     </section>
