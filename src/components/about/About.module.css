@@ -88,7 +88,7 @@
   right: 0;
   width: 50.8vw;
   height: 100vh;
-  z-index: 1;
+  z-index: 3;
   pointer-events: none;
 }
 
@@ -99,10 +99,22 @@
   right: 0;
   width: 100%;
   height: var(--img-h, 120vh);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transform: translate3d(0, 150vh, 0);  /* parked off-screen until GSAP takes over (no flash) */
   opacity: calc(1 - var(--veil-from, 0.65));
   will-change: transform, opacity;
   backface-visibility: hidden;
+}
+
+.halftoneCard {
+  position: relative;
+  width: 30vw;
+  height: 70vh;
+  overflow: hidden;
+  pointer-events: auto;
+  background: var(--surface, #0a0a0a);
 }
 
 /* Three identical layers: sharp image (base) + two pre-blurred copies stacked on top.
@@ -145,6 +157,7 @@
   position: relative;
   z-index: 2;
   padding-top: 50vh;
+  pointer-events: none;
 }
 
 .headline {
@@ -156,6 +169,7 @@
   line-height: 1.35;
   letter-spacing: -0.015em;
   color: rgb(var(--about-fg, 240, 240, 240));
+  pointer-events: auto;
 }
 
 .word {
@@ -198,6 +212,7 @@
   margin: 13vh 0 0 22.8vw;
   width: 25.4vw;
   min-width: 290px;
+  pointer-events: auto;
 }
 
 .paragraph {
@@ -244,26 +259,44 @@
   .headline[data-reveal="active"] .word,
   .paragraph[data-reveal="active"] { will-change: opacity; }
 
-  /* portrait: in the flow, under INFO, no parallax, no blur */
+  /* halftone card: in the flow, under INFO, no parallax, retaining hero card size */
   .imageFixed {
     position: relative; top: auto; right: auto;
     width: 100%; height: auto;
     margin-top: 9vw; padding: 0 5.5vw; box-sizing: border-box;
+    display: flex; justify-content: center;
     z-index: 1;
   }
   .imageWrap {
     position: relative; top: auto; right: auto;
-    width: 100%; height: auto; aspect-ratio: 5 / 6;
+    width: auto; height: auto;
     transform: none;                 /* cancels the desktop "parked off-screen" transform */
     opacity: 0;                      /* GSAP fades it 0 → 1 with scroll (one compositor-only layer) */
     will-change: opacity;
   }
-  /* The arch is applied to the <img> itself instead of an overflow:hidden + border-radius wrapper:
-     a rounded clip around a fading layer forces an extra mask pass on every frame of the fade. */
+  .halftoneCard {
+    width: 64vw;
+    height: 56svh;
+    min-width: 280px;
+    max-width: 440px;
+    min-height: 360px;
+    max-height: 540px;
+  }
   .imageClip { right: 0; overflow: visible; background: none; border-radius: 0; }
   .imageSharp { opacity: 1; will-change: auto; }            /* the only layer on mobile: always the sharp image */
   .blurMid, .blurHeavy { display: none; }                   /* pre-blurred copies are desktop-only */
   .image { border-radius: 25vw 25vw 0 0; object-position: 50% 22%; }   /* arch, square bottom; tune so the face is framed like the reference */
+}
+
+@media (max-width: 640px) {
+  .halftoneCard {
+    width: 76vw;
+    min-width: 260px;
+    max-width: 340px;
+    height: 52svh;
+    min-height: 320px;
+    max-height: min(440px, 76svh);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

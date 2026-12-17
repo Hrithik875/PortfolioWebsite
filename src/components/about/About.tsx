@@ -1,12 +1,12 @@
 "use client";
-import { Fragment, useMemo, useRef, type CSSProperties } from "react";
-import Image from "next/image";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { about, T } from "@/lib/aboutContent";
 import { buildWords, groupByLine } from "@/lib/splitWords";
 import RollText from "@/components/RollText";
+import HalftoneReveal, { type HalftoneRevealHandle } from "@/components/HalftoneReveal/HalftoneReveal";
 import s from "./About.module.css";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
@@ -40,21 +40,7 @@ const stableVh = () => {
   return lockH;
 };
 
-// Portrait blur is NOT animated as a filter any more (that re-rasterises a huge layer on every
-// scroll frame). It is a cross-fade between the sharp image and two pre-blurred copies, so each
-// frame only changes opacity, which the compositor handles on the GPU.
-// MID is how blurry the middle copy is relative to the heaviest one.
-const MID = 0.4;
 const clamp01 = gsap.utils.clamp(0, 1);
-
-const lastOpacity = new WeakMap<HTMLElement, number>();
-const setLayer = (el: HTMLElement, o: number) => {
-  const v = o < 0.004 ? 0 : o > 0.996 ? 1 : +o.toFixed(3);
-  if (lastOpacity.get(el) === v) return;           // skip redundant style writes
-  lastOpacity.set(el, v);
-  el.style.opacity = String(v);
-  el.style.visibility = v === 0 ? "hidden" : "visible";   // fully faded layers aren't drawn at all
-};
 
 // data-reveal = before | active | done. CSS only promotes layers (will-change) while "active" and
 // removes the filter entirely once "done", so dozens of words don't each keep a GPU layer forever.
@@ -68,12 +54,42 @@ export function About() {
   const bg = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
-  const sharpRef = useRef<HTMLDivElement>(null);
-  const midRef = useRef<HTMLDivElement>(null);
-  const heavyRef = useRef<HTMLDivElement>(null);
+  const halftoneRef = useRef<HalftoneRevealHandle>(null);
   const headline = useRef<HTMLHeadingElement>(null);
   const textBlock = useRef<HTMLDivElement>(null);
   const paraRef = useRef<HTMLParagraphElement>(null);
+  const [playHalftone, setPlayHalftone] = useState(false);
+
+  const currentTheme = useSyncExternalStore(
+    (onStoreChange) => {
+      if (typeof document === "undefined") return () => {};
+      const observer = new MutationObserver(onStoreChange);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
+      return () => observer.disconnect();
+    },
+    () => (typeof document !== "undefined" ? document.documentElement.getAttribute("data-theme") || "dark" : "dark"),
+    () => "dark"
+  );
+  const paperColor = currentTheme === "light" ? "#f4f4f4" : "#0a0a0a";
+
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setPlayHalftone(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.15 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const words = useMemo(() => buildWords(about.headline), []);
   const plainHeadline = about.headline.map((p) => p.text).join("");
@@ -84,7 +100,6 @@ export function About() {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
       const rootEl = root.current!, bgEl = bg.current!, wrapEl = wrap.current!;
-      const sharpEl = sharpRef.current!, midEl = midRef.current!, heavyEl = heavyRef.current!;
       const head = headline.current!, block = textBlock.current!, paraEl = paraRef.current!;
 
       const coarse = isCoarse();
@@ -120,44 +135,20 @@ export function About() {
         gsap.set(bgEl, { y: 0 });
       }
 
-      // Portrait reveal: sharp → (mid blur) → (heavy blur) cross-fade + page-colour fade.
-      //   b = blur level 1 → 0 (eased), v = veil 0.65 → 0 (linear)
-      //
-      // IMPORTANT: a blurred layer has soft, semi-transparent edges. If the layer below it is still
-      // visible, ITS crisp edge shows through the soft fringe. So each lower layer must fade out
-      // completely once the layer above it is (almost) fully in. `handOff` keeps a layer at full
-      // opacity until the layer above reaches 80 %, then fades it to 0 over the last 20 %.
-      const handOff = (above: number) => (above < 0.8 ? 1 : clamp01((1 - above) / 0.2));
-      const paintImage = (b: number, v: number) => {
-        const h = clamp01((b - MID) / (1 - MID));      // heavy copy coverage (0 → 1)
-        const m = clamp01(b / MID);                    // mid copy coverage over the sharp one (0 → 1)
-        setLayer(heavyEl, h);
-        setLayer(midEl, b >= MID ? handOff(h) : m);
-        setLayer(sharpEl, b >= MID ? 0 : handOff(m));
-        // the page-colour "veil" is now just the opacity of the portrait over the page background
-        wrapEl.style.opacity = (1 - v).toFixed(3);
-      };
-      const revealImage = (easeName: string, st: ScrollTrigger.Vars, heavyPx: number) => {
+      // Portrait veil: opacity of the halftone card over the page background.
+      const revealImage = (easeName: string, st: ScrollTrigger.Vars) => {
         const ease = gsap.parseEase(easeName);
-        wrapEl.style.setProperty("--blur-heavy", `${heavyPx.toFixed(1)}px`);
-        wrapEl.style.setProperty("--blur-mid", `${(heavyPx * MID).toFixed(1)}px`);
         const rv = { p: 0 };
         const apply = () => {
-          paintImage(1 - ease(rv.p), T.imageVeilFrom * (1 - rv.p));
-          // Hero3D: the portrait starts fully invisible, so the text is seen first
-          if (USE_HERO_3D) wrapEl.style.opacity = (gsap.parseEase("sine.inOut")(clamp01(rv.p / 0.6)) * (1 - T.imageVeilFrom * (1 - rv.p))).toFixed(3);
+          const v = T.imageVeilFrom * (1 - ease(rv.p));
+          wrapEl.style.opacity = USE_HERO_3D
+            ? (gsap.parseEase("sine.inOut")(clamp01(rv.p / 0.6)) * (1 - v)).toFixed(3)
+            : (1 - v).toFixed(3);
         };
         apply();
         gsap.to(rv, { p: 1, ease: "none", onUpdate: apply, scrollTrigger: st });
         return () => {
-          wrapEl.style.removeProperty("--blur-heavy");
-          wrapEl.style.removeProperty("--blur-mid");
           wrapEl.style.opacity = "";
-          [heavyEl, midEl, sharpEl].forEach((el) => {
-            lastOpacity.delete(el);
-            el.style.opacity = "";
-            el.style.visibility = "";
-          });
         };
       };
 
@@ -239,24 +230,22 @@ export function About() {
           gsap.fromTo(railEl, { autoAlpha: 1 }, {
             autoAlpha: 0, ease: "none", immediateRender: false,
             scrollTrigger: {
-              start: () => nextTop() - 1.3 * vh(),
-              end: () => nextTop() - 0.75 * vh(),
+              start: () => nextTop() - 1.65 * vh(),
+              end: () => nextTop() - 1.05 * vh(),
               scrub: scrubT, invalidateOnRefresh: true,
             },
           });
         }
 
-        // 3 ─ PORTRAIT REVEAL (blur clears late: power3.in)
-        const blurMax = gsap.utils.clamp(18, 64, (T.imageBlur * window.innerWidth) / 1920);
+        // 3 ─ PORTRAIT REVEAL
         const undoReveal = revealImage(
           USE_HERO_3D ? "power1.out" : "power3.in",
           {
-            start: () => (USE_HERO_3D ? rootTop() + 0.12 * vh() : 0.05 * vh()),
-            end: () => (USE_HERO_3D ? rootTop() + 0.55 * vh() : 1.75 * vh()),
+            start: () => (USE_HERO_3D ? rootTop() + 0.02 * vh() : 0),
+            end: () => (USE_HERO_3D ? rootTop() + 0.35 * vh() : 1.2 * vh()),
             scrub: scrubT,
             invalidateOnRefresh: true,
-          },
-          blurMax
+          }
         );
 
         return () => {
@@ -436,21 +425,24 @@ export function About() {
         </div>
       </div>
 
-      {/* portrait: sharp image + two pre-blurred copies that are cross-faded (opacity only) */}
+      {/* halftone reveal (replaces static portrait, without text overlay) */}
       <div ref={rail} className={s.imageFixed}>
         <div ref={wrap} className={s.imageWrap}>
-          <div ref={sharpRef} className={`${s.imageClip} ${s.imageSharp}`}>
-            <Image src={about.image.src} alt={about.image.alt} fill priority
-                   sizes="(max-width: 1023px) 90vw, 51vw" className={s.image} />
-          </div>
-          <div ref={midRef} className={`${s.imageClip} ${s.blurMid}`} aria-hidden="true">
-            {/* blurred copies don't need full resolution: small, low-quality file = less decode + GPU memory */}
-            <Image src={about.image.src} alt="" fill loading="lazy" quality={40}
-                   sizes="(max-width: 1023px) 40vw, 24vw" className={s.image} />
-          </div>
-          <div ref={heavyRef} className={`${s.imageClip} ${s.blurHeavy}`} aria-hidden="true">
-            <Image src={about.image.src} alt="" fill loading="lazy" quality={40}
-                   sizes="(max-width: 1023px) 40vw, 24vw" className={s.image} />
+          <div className={s.halftoneCard}>
+            <HalftoneReveal
+              ref={halftoneRef}
+              src="/images/hero-halftone.png"
+              mode="mono"
+              shape="dot"
+              cellSize={3}
+              angle={45}
+              inkColor="#ef4444"
+              paperColor={paperColor}
+              revealRadius={160}
+              playIntro={playHalftone}
+              introDuration={2.2}
+              style={{ width: "100%", height: "100%" }}
+            />
           </div>
         </div>
       </div>
