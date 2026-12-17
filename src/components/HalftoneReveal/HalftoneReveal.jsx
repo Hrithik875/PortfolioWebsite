@@ -405,11 +405,14 @@ const HalftoneReveal = forwardRef(({
   const canvasRef = useRef(null);
   const wakeRef = useRef(null);
   const triggerIntroRef = useRef(null);
+  const playRef = useRef(null);
 
   useImperativeHandle(ref, () => ({
     startIntro: (force = false) => {
       triggerIntroRef.current?.(force);
-    }
+    },
+    playIn: () => playRef.current?.in(),
+    playOut: onDone => playRef.current?.out(onDone)
   }));
 
   const settings = {
@@ -570,6 +573,9 @@ const HalftoneReveal = forwardRef(({
       key: 0,
       introStarted: false,
       introStart: 0,
+      exiting: false,
+      exitFrom: 0,
+      onExit: null,
       shouldPlayIntro: Boolean(settingsRef.current.playIntro),
       presence: 0,
       drift: 0,
@@ -657,17 +663,22 @@ const HalftoneReveal = forwardRef(({
       masks.reverse();
     };
 
+    // 0 = no dots, 1 = intro finished. Counts up on entry and back down on exit.
+    const levelAt = now => {
+      const elapsed = (now - state.introStart) / 1000 / (settingsRef.current.introDuration || INTRO_SECONDS);
+      return state.exiting ? Math.max(0, state.exitFrom - elapsed) : Math.min(1, elapsed);
+    };
+
     const drawView = (s, now) => {
       const [fx, fy, fw, fh] = frameRect(s);
       const image = state.image;
-      const duration = s.introDuration || INTRO_SECONDS;
       const intro = !image
         ? 0
         : !s.intro || reduce
         ? 1
         : !state.introStarted
         ? 0
-        : Math.min(1, (now - state.introStart) / 1000 / duration);
+        : levelAt(now);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(viewProgram);
       gl.activeTexture(gl.TEXTURE0);
@@ -764,9 +775,15 @@ const HalftoneReveal = forwardRef(({
       const intro = drawView(s, now);
 
       const busy =
-        engaged || state.presence > 0.002 || bursts.length > 0 || now < state.trailUntil || (state.image && state.introStarted && intro < 1);
+        engaged || state.presence > 0.002 || bursts.length > 0 || now < state.trailUntil || (state.image && state.introStarted && (state.exiting ? intro > 0 : intro < 1));
       if (busy) raf = requestAnimationFrame(frame);
       else last = 0;
+
+      if (state.exiting && intro <= 0 && state.onExit) {
+        const done = state.onExit;
+        state.onExit = null;
+        done();
+      }
     };
 
     const wake = () => {
@@ -782,6 +799,43 @@ const HalftoneReveal = forwardRef(({
       }
     };
     triggerIntroRef.current = triggerIntro;
+
+    // the dots look complete before the intro timer ends, so the exit starts from that point (no dead time)
+    const fullLevel = () => {
+      const { width, height } = state;
+      const farthest = (Math.hypot(width, height) / 2 / Math.max(width, height)) * 1.15 + 0.06;
+      return 1 - Math.sqrt(1 - Math.min(1, (farthest + 0.45) / 1.7));
+    };
+
+    playRef.current = {
+      in: () => {
+        state.shouldPlayIntro = true;
+        state.onExit = null;
+        if (!state.image || (state.introStarted && !state.exiting)) return;
+        const now = performance.now();
+        const level = state.introStarted ? levelAt(now) : 0; // resume if interrupted mid-exit
+        const duration = settingsRef.current.introDuration || INTRO_SECONDS;
+        state.exiting = false;
+        state.introStarted = true;
+        state.introStart = now - level * duration * 1000;
+        wake();
+      },
+      out: onDone => {
+        state.shouldPlayIntro = false;
+        const now = performance.now();
+        if (!state.introStarted || (state.exiting && levelAt(now) <= 0)) {
+          onDone?.();
+          return;
+        }
+        if (!state.exiting) {
+          state.exitFrom = Math.min(levelAt(now), fullLevel());
+          state.exiting = true;
+          state.introStart = now;
+        }
+        state.onExit = onDone;
+        wake();
+      }
+    };
 
     const image = new Image();
     image.crossOrigin = 'anonymous';
@@ -944,6 +998,7 @@ const HalftoneReveal = forwardRef(({
       cancelAnimationFrame(raf);
       wakeRef.current = null;
       triggerIntroRef.current = null;
+      playRef.current = null;
       image.onload = null;
       resizeObserver.disconnect();
       intersection.disconnect();

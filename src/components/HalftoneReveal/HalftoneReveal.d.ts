@@ -2,6 +2,8 @@ import { CSSProperties, ForwardRefExoticComponent, RefAttributes } from 'react';
 
 export interface HalftoneRevealHandle {
   startIntro: (force?: boolean) => void;
+  playIn: () => void;
+  playOut: (onDone?: () => void) => void;
 }
 
 export interface HalftoneRevealProps {

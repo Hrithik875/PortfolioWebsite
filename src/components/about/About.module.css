@@ -311,5 +311,7 @@
 }
 /* Hero3D: the background never moves, so it needs no giant GPU layer */
 .root[data-hero3d] .bg { will-change: auto; height: 100%; }
-/* desktop only: keeps the fixed portrait inside the section */
-@media (min-width: 1024px) { .root[data-hero3d] { clip-path: inset(0); } }
+/* desktop only: lets the fixed portrait sit above Gallery while it fades out, and trims dead space before Gallery */
+@media (min-width: 1024px) {
+  .root[data-hero3d] { z-index: 13; height: 155vh; }
+}

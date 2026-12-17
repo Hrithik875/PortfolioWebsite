@@ -81,7 +81,8 @@ export function About() {
     const io = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setPlayHalftone(true);
+          // desktop Hero3D plays it from the scroll trigger instead
+          if (!(USE_HERO_3D && window.matchMedia("(min-width: 1024px)").matches)) setPlayHalftone(true);
           io.disconnect();
         }
       },
@@ -219,34 +220,45 @@ export function About() {
           }
         );
 
-        // Hero3D: fade the portrait out before the next section reaches it
+        // 3 ─ PORTRAIT ENTRY / EXIT
+        let undoReveal: () => void;
         if (USE_HERO_3D) {
-          const nextTop = () => {
-            const next = rootEl.nextElementSibling;
-            return next
-              ? next.getBoundingClientRect().top + window.scrollY
-              : rootTop() + rootEl.offsetHeight - (T.nextOverlapVh / 100) * vh();
+          // the halftone's own intro plays on entry, and in reverse on exit
+          const hideCard = () => gsap.set(wrapEl, { autoAlpha: 0 });
+          const sync = (self: ScrollTrigger) => {
+            const halftone = halftoneRef.current;
+            if (self.isActive) {
+              gsap.set(wrapEl, { autoAlpha: 1 });
+              halftone?.playIn();
+            } else if (halftone) {
+              halftone.playOut(hideCard);
+            } else {
+              hideCard();
+            }
           };
-          gsap.fromTo(railEl, { autoAlpha: 1 }, {
-            autoAlpha: 0, ease: "none", immediateRender: false,
-            scrollTrigger: {
-              start: () => nextTop() - 1.65 * vh(),
-              end: () => nextTop() - 1.05 * vh(),
-              scrub: scrubT, invalidateOnRefresh: true,
-            },
+          hideCard();
+          const portrait = ScrollTrigger.create({
+            start: () => rootTop() + 0.02 * vh(),   // same point the old fade-in started
+            endTrigger: block,
+            end: "bottom 45%",                      // same point the old fade-out started
+            onToggle: sync,
+            onRefresh: sync,
           });
-        }
-
-        // 3 ─ PORTRAIT REVEAL
-        const undoReveal = revealImage(
-          USE_HERO_3D ? "power1.out" : "power3.in",
-          {
-            start: () => (USE_HERO_3D ? rootTop() + 0.02 * vh() : 0),
-            end: () => (USE_HERO_3D ? rootTop() + 0.35 * vh() : 1.2 * vh()),
+          // the halftone canvas is ready one frame later (matters when the page loads mid-section)
+          const firstSync = requestAnimationFrame(() => sync(portrait));
+          undoReveal = () => {
+            cancelAnimationFrame(firstSync);
+            portrait.kill();
+            gsap.set(wrapEl, { clearProps: "opacity,visibility" });
+          };
+        } else {
+          undoReveal = revealImage("power3.in", {
+            start: 0,
+            end: () => 1.2 * vh(),
             scrub: scrubT,
             invalidateOnRefresh: true,
-          }
-        );
+          });
+        }
 
         return () => {
           ScrollTrigger.removeEventListener("refreshInit", onRefreshInit);
