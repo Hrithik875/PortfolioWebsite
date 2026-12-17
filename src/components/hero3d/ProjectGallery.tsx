@@ -270,8 +270,8 @@ export default function ProjectGallery() {
       if (Math.abs(next - now) < 0.00001) return;
       now = next;
       p.current = now;
-      avatar.current = lerp(0.92, 0.34, clamp(now / 0.18, 0, 1)); // the zoom, in reverse
-      cover.current!.style.opacity = String(1 - clamp(now / 0.03, 0, 1));
+      avatar.current = lerp(0.84, 0.34, clamp(now / 0.14, 0, 1)); // immediate zoom-out from the lens
+      cover.current!.style.opacity = String(1 - clamp(now / 0.015, 0, 1));
       if (neonWrap.current) {
         neonWrap.current.style.opacity = String(clamp((now - 0.17) / 0.03, 0, 1));
       }
