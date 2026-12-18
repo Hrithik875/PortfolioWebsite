@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { GALLERY_META } from "./galleryMeta";
 
 export const ACCENT = "#e11d2e"; // the one accent of the Work page (cursor, text-reveal flash, …)
 
@@ -6,6 +7,8 @@ export type GalleryBlock = {
   src: string;
   type?: "image" | "video";
   ratio: number;
+  /** true when `ratio` is the file's real width / height (from galleryMeta.ts), so nothing has to be measured at runtime */
+  known?: boolean;
 };
 
 export type ProjectLink = { label: string; href?: string };
@@ -48,11 +51,15 @@ export function previewYear(year: string): string {
 const g = (a: string, b: string, c?: string) =>
   `linear-gradient(160deg, ${a} 0%, ${b} ${c ? "55%" : "100%"}${c ? `, ${c} 100%` : ""})`;
 
-const gallery = (...files: string[]): GalleryBlock[] => files.map((src) => ({
-  src: `/images/work/gallery/${src}`,
-  type: src.toLowerCase().endsWith(".mp4") ? "video" : "image",
-  ratio: 1.6,
-}));
+const gallery = (...files: string[]): GalleryBlock[] => files.map((file) => {
+  const meta = GALLERY_META[file]; // written by scripts/optimize-media.mjs
+  return {
+    src: `/images/work/gallery/${file}`,
+    type: file.toLowerCase().endsWith(".mp4") ? "video" : "image",
+    ratio: meta?.ratio ?? 1.6,
+    known: !!meta,
+  };
+});
 
 /** Project content and carousel order follow the supplied Projects.pdf. */
 export const PROJECTS: Project[] = [
@@ -99,7 +106,7 @@ export const PROJECTS: Project[] = [
     tags: ["RAG", "Hybrid Search", "Reranking", "Legal Tech", "LLM Routing", "Hallucination Detection", "Semantic Caching", "Observability", "Evaluation", "Full Stack"],
     links: [{ label: "GitHub", href: "https://github.com/Hrithik875/JustiBot" }],
     imageDesktop: "/images/work/JustiBot_D.webp", imageMobile: "/images/work/JustiBot_M.webp",
-    gradient: g("#123c5a", "#56a9a1", "#e4c987"), tint: "#e3f4ff", gallery: gallery("justibot1.webp", "justibot2.webp", "justibot3.webp", "justibot4.webp"),
+    gradient: g("#123c5a", "#56a9a1", "#e4c987"), tint: "#e3f4ff", gallery: gallery("Justibot1.webp", "Justibot2.webp", "Justibot3.webp", "Justibot4.webp"),
   },
   {
     id: "fraud-detection",

@@ -210,11 +210,50 @@ function Hero({
   );
 }
 
-function GalleryMedia({ b, style }: { b: GalleryBlock; style: React.CSSProperties }) {
-  if (b.type === "video") {
-    return <video src={b.src} autoPlay muted loop playsInline preload="metadata" style={style} />;
-  }
-  return <img src={b.src} alt="" decoding="async" style={style} />;
+/** a video's still frame – generated next to the video by scripts/optimize-media.mjs (name.mp4 → name.poster.webp) */
+const posterOf = (src: string) => src.replace(/\.(mp4|webm|mov)$/i, ".poster.webp");
+
+/**
+ * A gallery video. Nothing is downloaded until `active` (the picture's card has been released / the lightbox slide is
+ * near), the poster frame covers the box meanwhile, and it only PLAYS while it is actually on screen – so a page full
+ * of videos never decodes more than the one or two you can see.
+ */
+function GalleryVideo({ b, style, active, playing }: { b: GalleryBlock; style: React.CSSProperties; active: boolean; playing?: boolean }) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  const [vis, setVis] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return setVis(true);
+    const io = new IntersectionObserver(([e]) => setVis(e.isIntersecting), { rootMargin: "120px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const shouldPlay = active && (playing ?? vis);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    if (shouldPlay) v.play().catch(() => {});
+    else v.pause();
+  }, [shouldPlay]);
+  return (
+    <video
+      ref={ref}
+      src={active ? b.src : undefined}
+      poster={posterOf(b.src)}
+      muted
+      loop
+      playsInline
+      disablePictureInPicture
+      preload={active ? "auto" : "none"}
+      style={style}
+    />
+  );
+}
+
+function GalleryMedia({ b, style, active = true, playing }: { b: GalleryBlock; style: React.CSSProperties; active?: boolean; playing?: boolean }) {
+  if (b.type === "video") return <GalleryVideo b={b} style={style} active={active} playing={playing} />;
+  // eager on purpose: a lazy <img> inside a hidden (opacity 0 / scaled) card is what made pictures pop in late
+  return <img src={b.src} alt="" decoding="async" draggable={false} style={style} />;
 }
 
 /* ───────────────────────── gallery ───────────────────────── */
@@ -222,11 +261,69 @@ function GalleryMedia({ b, style }: { b: GalleryBlock; style: React.CSSPropertie
 const GAP = 10; // padding around the gallery AND gap between pictures (matches the reference)
 const RADIUS = 10; // rounded corners of every picture / video
 
+/**
+ * Pictures are fetched AND decoded ahead of time (3 at a time, in gallery order) the moment a project opens, and the
+ * decoded bitmaps are held while it is open. A card is only released to grow once its pictures are ready, so it can
+ * never grow empty, and the first frame of its growth never has to decode a big picture (that was the stutter).
+ * Videos are represented by their poster frame; the video itself starts downloading when its card is released.
+ */
+type Held = { p: Promise<void>; img: HTMLImageElement };
+const held = new Map<string, Held>();
+const urlOf = (b: GalleryBlock) => (b.type === "video" ? posterOf(b.src) : b.src);
+
+function preloadBlock(b: GalleryBlock): Promise<void> {
+  const url = urlOf(b);
+  const hit = held.get(url);
+  if (hit) return hit.p;
+  const img = new Image();
+  img.decoding = "async";
+  const p = new Promise<void>((resolve) => {
+    const done = () => resolve(); // a missing file must never block the gallery
+    img.onerror = done;
+    img.src = url;
+    if (typeof img.decode === "function") img.decode().then(done, done);
+    else img.onload = done;
+  });
+  held.set(url, { p, img });
+  return p;
+}
+
+function holdProject(gallery: GalleryBlock[]) {
+  let alive = true;
+  let next = 0;
+  let running = 0;
+  const pump = () => {
+    while (alive && running < 3 && next < gallery.length) {
+      running++;
+      preloadBlock(gallery[next++]).then(() => {
+        running--;
+        pump();
+      });
+    }
+  };
+  pump();
+  return () => {
+    alive = false;
+    gallery.forEach((b) => held.delete(urlOf(b))); // free the decoded bitmaps (the HTTP cache keeps the files)
+  };
+}
+
+/** warm the browser cache with the first pictures of a project – call it when its cover becomes active / hovered */
+export function prefetchProjectMedia(project: Project, count = 3) {
+  if (typeof Image === "undefined") return;
+  project.gallery.slice(0, count).forEach((b) => {
+    const im = new Image();
+    im.decoding = "async";
+    im.src = urlOf(b);
+  });
+}
+
 /** natural aspect ratios are cached per file, so re-opening a project never re-measures */
 const ratioCache = new Map<string, number>();
 
-/** reads the REAL width / height of an image or video (the `ratio` in Projects.ts is only a fallback) */
+/** reads the REAL width / height of an image or video – only used for files that have no entry in galleryMeta.ts */
 function measureRatio(b: GalleryBlock): Promise<number> {
+  if (b.known) return Promise.resolve(b.ratio);
   const cached = ratioCache.get(b.src);
   if (cached) return Promise.resolve(cached);
   return new Promise((resolve) => {
@@ -238,27 +335,24 @@ function measureRatio(b: GalleryBlock): Promise<number> {
       if (ok) ratioCache.set(b.src, r as number);
       resolve(ok ? (r as number) : b.ratio);
     };
-    window.setTimeout(() => done(null), 6000); // never block the gallery on a slow file
-    if (b.type === "video") {
-      const v = document.createElement("video");
-      v.preload = "metadata";
-      v.muted = true;
-      v.onloadedmetadata = () => done(v.videoWidth / v.videoHeight);
-      v.onerror = () => done(null);
-      v.src = b.src;
-    } else {
-      const im = new Image();
-      im.onload = () => done(im.naturalWidth / im.naturalHeight);
-      im.onerror = () => done(null);
-      im.src = b.src;
-    }
+    window.setTimeout(() => done(null), 3000);
+    // videos: the poster is a frame of the video, so it has the video's ratio and is tiny compared with the video
+    const im = new Image();
+    im.onload = () => done(im.naturalWidth / im.naturalHeight);
+    im.onerror = () => done(null);
+    im.src = urlOf(b);
   });
 }
 
-/** gallery blocks carrying their true ratios; `ready` flips once every file has been measured */
+/**
+ * Gallery blocks carrying their true ratios. Ratios from galleryMeta.ts are used instantly (nothing to wait for);
+ * only unknown files are measured, in the background – the gallery never waits for it.
+ */
 function useMeasuredGallery(gallery: GalleryBlock[], key: string) {
+  const allKnown = useMemo(() => gallery.every((b) => b.known), [gallery]);
   const [measured, setMeasured] = useState<{ key: string; ratios: number[] } | null>(null);
   useEffect(() => {
+    if (allKnown) return;
     let alive = true;
     Promise.all(gallery.map(measureRatio)).then((ratios) => {
       if (alive) setMeasured({ key, ratios });
@@ -266,13 +360,9 @@ function useMeasuredGallery(gallery: GalleryBlock[], key: string) {
     return () => {
       alive = false;
     };
-  }, [gallery, key]);
-  const ready = measured?.key === key;
-  const blocks = useMemo(
-    () => (ready ? gallery.map((b, i) => ({ ...b, ratio: measured!.ratios[i] ?? b.ratio })) : gallery),
-    [ready, gallery, measured],
-  );
-  return { blocks, ready };
+  }, [gallery, key, allKnown]);
+  const ready = !allKnown && measured?.key === key;
+  return useMemo(() => (ready ? gallery.map((b, i) => ({ ...b, ratio: measured!.ratios[i] ?? b.ratio })) : gallery), [ready, gallery, measured]);
 }
 
 type Item = { i: number; b: GalleryBlock };
@@ -302,57 +392,179 @@ function buildRows(blocks: GalleryBlock[], pair: boolean): Item[][] {
  *   • every picture / video is a card that grows from scale .3 → 1 around its own BOTTOM-RIGHT corner
  *     (its right edge never moves; the picture inside, and the rounded corners, scale with it)
  *   • opacity goes 0 → 1 on the very same curve (cubic-bezier(.22,1,.36,1), ≈1.3 s)
- *   • no stagger: both pictures of a row start on the same frame
- *   • it fires once per row, as soon as the row's top passes ≈60 % of the way down the scroller –
- *     so a card is already growing while it is still mostly below the fold
+ *   • no stagger inside a row: both pictures of a row start on the same frame
+ *   • a row fires once, as soon as its top passes ≈60 % of the way down the scroller (phones: as it touches the bottom)
+ *
+ * What the old version got wrong, and what this one does instead:
+ *   1. every row had its own IntersectionObserver, so a fast scroll released all of them in the same frame.
+ *      → ONE controller now owns the whole gallery. Rows that are about to appear go through a queue and are released
+ *        ONE BY ONE, STAGGER ms apart, top to bottom – exactly the "one after the other" of the reference.
+ *   2. rows you have already scrolled PAST are shown instantly (no animation) – nobody sees them animate, and it means
+ *      there is never an empty hole behind you or when you scroll back up.
+ *   3. the whole gallery waited for every file to be measured (a 47 MB video's metadata took seconds) before anything
+ *      could appear. → ratios now come from galleryMeta.ts, nothing is measured, nothing waits.
+ *   4. a card is released only after its pictures are fetched + decoded (see preloadBlock), so it never grows empty.
  */
 const ENTRY_FROM = 0.3;
 const ENTRY_MS = 1300;
+const STAGGER = 150; // gap between two rows released by the same fast scroll
+const READY_TIMEOUT = 1500; // never hold a row back longer than this for a slow file
 
-function GalleryRow({
-  items,
-  active,
+type Mode = "anim" | "instant";
+const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+
+function Gallery({
+  rows,
+  desktop,
   scrollerRef,
   onOpen,
   setRef,
   keyPrefix,
 }: {
-  items: Item[];
-  active: boolean;
+  rows: Item[][];
+  desktop: boolean;
   scrollerRef: React.RefObject<HTMLDivElement | null>;
   onOpen: (i: number) => void;
   setRef: (i: number, el: HTMLDivElement | null) => void;
   keyPrefix: string;
 }) {
-  const rowRef = useRef<HTMLDivElement | null>(null);
-  const [inView, setInView] = useState(false);
+  const [modes, setModes] = useState<Record<number, Mode>>({});
+  const modesRef = useRef<Record<number, Mode>>({});
+  const queued = useRef<Set<number>>(new Set());
+  const queue = useRef<number[]>([]);
+  const draining = useRef(false);
+  const alive = useRef(true);
+  const rowEls = useRef<(HTMLDivElement | null)[]>([]);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+
+  const mark = useCallback((ri: number, m: Mode) => {
+    if (modesRef.current[ri]) return;
+    modesRef.current = { ...modesRef.current, [ri]: m };
+    setModes(modesRef.current);
+  }, []);
+
+  const isPassed = useCallback(
+    (ri: number) => {
+      const el = rowEls.current[ri];
+      const sc = scrollerRef.current;
+      if (!el || !sc) return false;
+      return el.getBoundingClientRect().bottom < sc.getBoundingClientRect().top;
+    },
+    [scrollerRef],
+  );
+
+  /** releases queued rows one at a time, top to bottom */
+  const drain = useCallback(async () => {
+    if (draining.current) return;
+    draining.current = true;
+    try {
+      while (alive.current && queue.current.length) {
+        queue.current.sort((a, b) => a - b);
+        const ri = queue.current.shift() as number;
+        if (modesRef.current[ri]) continue;
+        if (isPassed(ri)) {
+          mark(ri, "instant"); // scrolled past while waiting
+          continue;
+        }
+        const items = rowsRef.current[ri];
+        if (items) await Promise.race([Promise.all(items.map((it) => preloadBlock(it.b))), sleep(READY_TIMEOUT)]);
+        if (!alive.current) return;
+        mark(ri, isPassed(ri) ? "instant" : "anim");
+        await sleep(STAGGER);
+      }
+    } finally {
+      draining.current = false;
+    }
+  }, [isPassed, mark]);
+
+  const scan = useCallback(() => {
+    const sc = scrollerRef.current;
+    if (!sc) return;
+    const s = sc.getBoundingClientRect();
+    const line = s.top + sc.clientHeight * (desktop ? 0.6 : 1.12);
+    rowEls.current.forEach((el, ri) => {
+      if (!el || modesRef.current[ri] || queued.current.has(ri)) return;
+      const r = el.getBoundingClientRect();
+      if (r.bottom < s.top) {
+        mark(ri, "instant"); // already above the fold: just be there
+      } else if (r.top < line) {
+        queued.current.add(ri);
+        queue.current.push(ri);
+      }
+    });
+    if (queue.current.length) drain();
+  }, [scrollerRef, desktop, mark, drain]);
 
   useEffect(() => {
-    if (!active || inView) return;
-    const el = rowRef.current;
-    if (!el) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || typeof IntersectionObserver === "undefined") {
-      setInView(true);
+    alive.current = true;
+    queued.current.clear(); // a remount (React Strict Mode in dev) must not inherit half-drained state
+    queue.current = [];
+    const sc = scrollerRef.current;
+    if (!sc) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      rowsRef.current.forEach((_, ri) => mark(ri, "instant"));
       return;
     }
-    // the ROW (never transformed) is observed, so the scaled-down cards can't delay their own trigger
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setInView(true);
-          io.disconnect();
-        }
-      },
-      { root: scrollerRef.current, threshold: 0, rootMargin: "0px 0px -40% 0px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [active, inView, scrollerRef]);
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        scan();
+      });
+    };
+    sc.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    const r1 = requestAnimationFrame(() => requestAnimationFrame(scan)); // first look, once the hero has its height
+    return () => {
+      alive.current = false;
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(r1);
+      sc.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [scrollerRef, scan, mark]);
 
   return (
+    <>
+      {rows.map((row, ri) => (
+        <GalleryRow
+          key={`${keyPrefix}-r${ri}`}
+          keyPrefix={keyPrefix}
+          items={row}
+          mode={modes[ri]}
+          rowRef={(el) => {
+            rowEls.current[ri] = el;
+          }}
+          onOpen={onOpen}
+          setRef={setRef}
+        />
+      ))}
+    </>
+  );
+}
+
+function GalleryRow({
+  items,
+  mode,
+  rowRef,
+  onOpen,
+  setRef,
+  keyPrefix,
+}: {
+  items: Item[];
+  mode: Mode | undefined;
+  rowRef: (el: HTMLDivElement | null) => void;
+  onOpen: (i: number) => void;
+  setRef: (i: number, el: HTMLDivElement | null) => void;
+  keyPrefix: string;
+}) {
+  return (
+    // the ROW (never transformed) is what gets measured, so the scaled-down cards can't confuse the trigger
     <div ref={rowRef} style={{ display: "flex", alignItems: "flex-start", gap: GAP }}>
       {items.map((it) => (
-        <Block key={`${keyPrefix}-${it.i}`} b={it.b} single={items.length === 1} inView={inView} onOpen={() => onOpen(it.i)} innerRef={(el) => setRef(it.i, el)} />
+        <Block key={`${keyPrefix}-${it.i}`} b={it.b} single={items.length === 1} mode={mode} onOpen={() => onOpen(it.i)} innerRef={(el) => setRef(it.i, el)} />
       ))}
     </div>
   );
@@ -362,16 +574,24 @@ function GalleryRow({
 function Block({
   b,
   single,
-  inView,
+  mode,
   onOpen,
   innerRef,
 }: {
   b: GalleryBlock;
   single: boolean;
-  inView: boolean;
+  mode: Mode | undefined;
   onOpen: () => void;
   innerRef: (el: HTMLDivElement | null) => void;
 }) {
+  const inView = !!mode;
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (mode !== "anim") return;
+    const t = window.setTimeout(() => setSettled(true), ENTRY_MS + 120);
+    return () => clearTimeout(t);
+  }, [mode]);
+  const animating = mode === "anim" && !settled;
   return (
     <div
       ref={innerRef}
@@ -398,12 +618,15 @@ function Block({
           transformOrigin: "100% 100%",
           opacity: inView ? 1 : 0,
           transform: inView ? "scale(1)" : `scale(${ENTRY_FROM})`,
-          transition: inView ? `transform ${ENTRY_MS}ms ${QUINT}, opacity ${ENTRY_MS}ms ${QUINT}` : "none",
-          willChange: "transform, opacity",
+          transition: mode === "anim" ? `transform ${ENTRY_MS}ms ${QUINT}, opacity ${ENTRY_MS}ms ${QUINT}` : "none",
+          // a compositor layer only while it is actually growing (a layer per card for the whole page eats phone memory)
+          willChange: animating ? "transform, opacity" : "auto",
+          background: "#222", // never a see-through hole while the picture paints its first frame
         }}
       >
         <GalleryMedia
           b={b}
+          active={inView}
           style={{
             width: "100%",
             height: "100%",
@@ -473,8 +696,10 @@ function Lightbox({
   const slideEls = useRef<(HTMLDivElement | null)[]>([]);
   const flipEls = useRef<(HTMLDivElement | null)[]>([]);
   const curRef = useRef(startIndex);
-  const prevD = useRef<number[]>([]);
-  const drag = useRef({ x: 0, active: false });
+  const posRef = useRef(startIndex); // the strip position in pictures (fractional while moving / dragging)
+  const tweenTo = useRef(startIndex); // integer picture the strip is heading to
+  const tweenRaf = useRef(0);
+  const dragBase = useRef(startIndex);
   const closing = useRef(false);
   const closed = useRef(false);
   const lastNav = useRef(0);
@@ -492,27 +717,53 @@ function Lightbox({
     return { w, h: w / b.ratio };
   };
 
-  /** write the strip position straight to the DOM (also used while dragging) */
-  const place = useCallback(
-    (animate: boolean) => {
-      const bw = boxRef.current.w;
-      const c = curRef.current;
-      for (let i = 0; i < N; i++) {
-        const el = slideEls.current[i];
-        if (!el) continue;
-        const d = wrapIdx(i - c, N);
-        const far = Math.abs(d) > 1;
-        const wasFar = Math.abs(prevD.current[i] ?? d) > 1;
-        const x = d * bw + (far ? 0 : drag.current.x);
-        // a picture that jumps from one far side to the other must not fly across the stage
-        el.style.transition = animate && !(far && wasFar) ? `transform 760ms ${MOVE}` : "none";
-        el.style.transform = `translate3d(${x}px,0,0)`;
-        el.style.visibility = far ? "hidden" : "visible";
-        prevD.current[i] = d;
+  /**
+   * ONE number (`posRef`) positions every picture: picture i sits at wrap(i − pos) × stageWidth.
+   * The wrap-around happens at ±N/2 pictures, i.e. always far outside the stage, so a picture can never be seen
+   * jumping or flying across (the old per-picture CSS transitions swept the wrapping picture through the middle,
+   * and went the wrong way with two pictures). Written straight to the DOM, so dragging and tweening are the same code.
+   */
+  const render = useCallback(() => {
+    const bw = boxRef.current.w;
+    const pos = posRef.current;
+    for (let i = 0; i < N; i++) {
+      const el = slideEls.current[i];
+      if (!el) continue;
+      const off = wrapIdx(i - pos, N);
+      el.style.transition = "none";
+      el.style.transform = `translate3d(${off * bw}px,0,0)`;
+      el.style.visibility = Math.abs(off) < 1.02 ? "visible" : "hidden";
+    }
+    const c = ((Math.round(pos) % N) + N) % N;
+    if (c !== curRef.current) {
+      curRef.current = c;
+      setCur(c);
+    }
+  }, [N]);
+
+  /** ease the strip to `to` (ease-out, so it also feels right when a new swipe interrupts a running one) */
+  const animateTo = useCallback(
+    (to: number, dur = 620) => {
+      cancelAnimationFrame(tweenRaf.current);
+      const from = posRef.current;
+      if (Math.abs(to - from) < 0.0005) {
+        posRef.current = to;
+        render();
+        return;
       }
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const k = Math.min(1, (now - t0) / dur);
+        posRef.current = from + (to - from) * (1 - Math.pow(1 - k, 4));
+        render();
+        if (k < 1) tweenRaf.current = requestAnimationFrame(step);
+      };
+      tweenRaf.current = requestAnimationFrame(step);
     },
-    [N],
+    [render],
   );
+
+  useEffect(() => () => cancelAnimationFrame(tweenRaf.current), []);
 
   const finishClose = useCallback(() => {
     if (closed.current) return;
@@ -524,7 +775,10 @@ function Lightbox({
     if (closing.current) return;
     closing.current = true;
     setBarOn(false);
-    const i = curRef.current;
+    cancelAnimationFrame(tweenRaf.current);
+    posRef.current = tweenTo.current; // settle the strip so the picture we close onto sits exactly in place
+    render();
+    const i = ((tweenTo.current % N) + N) % N;
     const src = getSource(i);
     const flip = flipEls.current[i];
     const slide = slideEls.current[i];
@@ -551,24 +805,25 @@ function Lightbox({
       anim.onfinish = finishClose;
     }
     window.setTimeout(finishClose, dur + 260);
-  }, [getSource, finishClose]);
+  }, [getSource, finishClose, render, N]);
 
   const go = useCallback(
     (dir: number, force = false) => {
       if (closing.current || N < 2) return;
       const now = performance.now();
-      if (!force && now - lastNav.current < 220) return;
+      if (!force && now - lastNav.current < 140) return;
       lastNav.current = now;
-      curRef.current = (((curRef.current + dir) % N) + N) % N;
-      setCur(curRef.current);
-      place(true);
+      tweenTo.current += dir; // chain from where the strip is already heading
+      animateTo(tweenTo.current);
     },
-    [N, place],
+    [N, animateTo],
   );
 
   /* mount: put every picture in place, then grow the clicked one from where it sits in the gallery */
   useLayoutEffect(() => {
-    place(false);
+    posRef.current = startIndex;
+    tweenTo.current = startIndex;
+    render();
     const src = getSource(startIndex);
     const flip = flipEls.current[startIndex];
     const slide = slideEls.current[startIndex];
@@ -598,8 +853,8 @@ function Lightbox({
     return () => window.removeEventListener("resize", onResize);
   }, [getBox]);
   useLayoutEffect(() => {
-    place(false);
-  }, [box.w, box.h, place]);
+    render();
+  }, [box.w, box.h, render]);
 
   /* keyboard (Esc closes ONLY the lightbox) + wheel */
   useEffect(() => {
@@ -638,6 +893,8 @@ function Lightbox({
     if ((e.target as HTMLElement).closest("[data-lb-ui]")) return;
     sw.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), dx: 0, dy: 0, axis: "" };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    cancelAnimationFrame(tweenRaf.current); // grab the strip wherever it is – the finger takes over from here
+    dragBase.current = posRef.current;
   };
   const onMove = (e: React.PointerEvent) => {
     const s = sw.current;
@@ -646,9 +903,8 @@ function Lightbox({
     s.dy = e.clientY - s.y0;
     if (!s.axis && Math.max(Math.abs(s.dx), Math.abs(s.dy)) > 8) s.axis = Math.abs(s.dx) > Math.abs(s.dy) ? "x" : "y";
     if (s.axis === "x") {
-      drag.current.active = true;
-      drag.current.x = s.dx;
-      place(false);
+      posRef.current = dragBase.current - s.dx / Math.max(1, boxRef.current.w);
+      render();
     }
   };
   const onUp = (e: React.PointerEvent) => {
@@ -657,12 +913,13 @@ function Lightbox({
     s.id = -1;
     const v = s.dx / Math.max(1, performance.now() - s.t0);
     if (s.axis === "x") {
-      drag.current.active = false;
-      drag.current.x = 0;
-      if (Math.abs(s.dx) > 60 || Math.abs(v) > 0.45) go(s.dx < 0 ? 1 : -1, true);
-      else place(true);
-    } else if (s.axis === "y" && s.dy > 110) {
-      close();
+      const flick = Math.abs(s.dx) > 60 || Math.abs(v) > 0.45;
+      if (flick && N > 1) tweenTo.current += s.dx < 0 ? 1 : -1;
+      lastNav.current = performance.now();
+      animateTo(tweenTo.current);
+    } else {
+      animateTo(tweenTo.current); // a tap / vertical move: carry on to where the strip was heading
+      if (s.axis === "y" && s.dy > 110) close();
     }
   };
 
@@ -704,7 +961,7 @@ function Lightbox({
               }}
               style={{ width: "100%", height: "100%", borderRadius: RADIUS, overflow: "hidden", willChange: "transform" }}
             >
-              <GalleryMedia b={b} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+              <GalleryMedia b={b} active={Math.abs(wrapIdx(i - cur, N)) <= 1} playing={i === cur} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
             </div>
           </div>
         );
@@ -1153,8 +1410,11 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
         )
       : null;
 
-  const { blocks, ready: galleryReady } = useMeasuredGallery(project.gallery, project.id);
-  const rows = buildRows(blocks, isDesktop);
+  const blocks = useMeasuredGallery(project.gallery, project.id);
+  const rows = useMemo(() => buildRows(blocks, isDesktop), [blocks, isDesktop]);
+
+  /* fetch + decode this project's pictures right away (and free them when it closes / the next project takes over) */
+  useEffect(() => holdProject(project.gallery), [project.gallery]);
 
   return (
     <>
@@ -1190,19 +1450,17 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
               flex: "none",
             }}
           >
-            {rows.map((row, ri) => (
-              <GalleryRow
-                key={`${project.id}-r${ri}`}
-                keyPrefix={project.id}
-                items={row}
-                active={galleryReady}
-                scrollerRef={scrollerRef}
-                onOpen={setLb}
-                setRef={(i, el) => {
-                  galRefs.current[i] = el;
-                }}
-              />
-            ))}
+            <Gallery
+              key={project.id}
+              keyPrefix={project.id}
+              rows={rows}
+              desktop={isDesktop}
+              scrollerRef={scrollerRef}
+              onOpen={setLb}
+              setRef={(i, el) => {
+                galRefs.current[i] = el;
+              }}
+            />
           </div>
 
           {/* NEXT */}
