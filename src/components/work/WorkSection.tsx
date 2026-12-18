@@ -343,6 +343,10 @@ export default function WorkSection({
       const t = reduce ? 1e6 : now - S.t0;
       if (t < 0 || !W || !H) return;
 
+      /* SNAP GUARANTEE: unless a pointer drag is in progress the target is ALWAYS a whole project, so the spring
+         can only ever come to rest with exactly one card centred (whatever the scroll speed / input device). */
+      if (!S.dragging && S.target !== Math.round(S.target)) S.target = Math.round(S.target);
+
       /* position: critically-damped spring. Far targets (fast scrolling) simply travel faster. */
       {
         const w = 8;
@@ -596,8 +600,11 @@ export default function WorkSection({
 
     const locked = () => openRef.current !== null || S.pendingOpen !== null || performance.now() - S.t0 < T_INPUT;
     const bump = (k: number) => {
-      // never let the target run away from what is on screen
-      S.target = clamp(S.target + k, S.pos - MAX_AHEAD, S.pos + MAX_AHEAD);
+      // never let the target run away from what is on screen.
+      // Everything is done on WHOLE projects: S.pos is fractional while the spring is moving, so clamping
+      // against it directly used to leave the target (and therefore the resting position) between two cards.
+      const base = Math.round(S.pos);
+      S.target = clamp(Math.round(S.target) + k, base - MAX_AHEAD, base + MAX_AHEAD);
       S.idleAt = performance.now();
     };
     const step = (dir: number) => {

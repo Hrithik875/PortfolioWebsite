@@ -9,9 +9,8 @@ import {
   X,
   ArrowUpRight,
   Briefcase,
-  FlaskConical,
+  Home,
   Building2,
-  Users,
   User,
   FileText,
   Mail,
@@ -51,7 +50,7 @@ import RollText from "@/components/RollText";
        into an X
    ════════════════════════════════════════════════════════════════════════════ */
 
-type Phase = "top" | "pill" | "sphere";
+type Phase = "pill" | "sphere";
 type Controls = { stop: () => void };
 type RGBA = [number, number, number, number];
 
@@ -454,7 +453,7 @@ function buildLiquidPath(w: number, h: number, D: number, nu: number): string {
    Without it the layer is an unclipped 1400x104 rectangle until the first draw. */
 const INITIAL_PATH = buildLiquidPath(60, 60, 0, 1);
 
-const phaseForScroll = (y: number): Phase => (y >= 250 ? "sphere" : y >= 50 ? "pill" : "top");
+const phaseForScroll = (y: number): Phase => (y >= 250 ? "sphere" : "pill");
 
 /* /work is a sticky page (the carousel + detail scroll inside the page, the window itself never scrolls), so the
    normal "scroll position -> top / pill / sphere" logic cannot work there. On THIS page (desktop only) the bar
@@ -464,20 +463,18 @@ const phaseForPage = (y: number): Phase => (isWorkPath() ? "sphere" : phaseForSc
 const WORK_OPEN_GRACE = 250; // ms after a click-to-open during which trackpad inertia cannot fold the bar again
 
 const NAV_LINKS = [
-  { name: "Work", href: "/work" },
-  { name: "Research", href: "/research" },
-  { name: "Experience", href: "/experience" },
-  { name: "Leadership", href: "/leadership" },
+  { name: "Home", href: "/" },
   { name: "About", href: "/about" },
+  { name: "Experience", href: "/experience" },
+  { name: "Work", href: "/work" },
 ];
 
 /* Icons shown next to each link in the mobile menu */
 const MENU_ICONS: Record<string, LucideIcon> = {
-  Work: Briefcase,
-  Research: FlaskConical,
-  Experience: Building2,
-  Leadership: Users,
+  Home: Home,
   About: User,
+  Experience: Building2,
+  Work: Briefcase,
 };
 
 /* Mobile menu items: pure CSS transitions (transform + opacity only) so they run on the
@@ -823,9 +820,7 @@ export function Navbar() {
     (next: Phase, prev: Phase, instant: boolean) => {
       const dims = dimsRef.current;
       const t =
-        next === "top"
-          ? { w: dims.top, h: 64, look: 0 }
-          : next === "pill"
+        next === "pill"
           ? { w: dims.pill, h: 60, look: 1 }
           : { w: 60, h: 60, look: 2 };
       clearTimers();
@@ -1210,11 +1205,11 @@ export function Navbar() {
       // Respect minimum dwell time between phase changes (always allow instant return to top)
       const timeSinceChange = now - lastPhaseChangeTime;
       if (timeSinceChange < MIN_PHASE_DWELL) {
-        if (y <= 25 && currentPhase !== "top") {
+        if (y <= 25 && currentPhase !== "pill") {
           lastPhaseChangeTime = now;
           accum = 0;
           reversalTimes = [];
-          go("top");
+          go("pill");
         }
         return;
       }
@@ -1223,16 +1218,10 @@ export function Navbar() {
 
       // Programmatic scroll (e.g. clicking nav link): keep navbar open
       if (progRef.current) {
-        next = y < 50 ? "top" : "pill";
-      } else if (currentPhase === "top") {
-        // Exit top into pill with hysteresis threshold at y >= 75
-        if (y >= 75) {
-          next = "pill";
-        }
+        next = "pill";
       } else if (currentPhase === "pill") {
-        // Return to top if user scrolls up near top of page (y <= 35)
         if (y <= 35) {
-          next = "top";
+          // Near the top of the page the bar always rests as the pill
         } else if (forcedRef.current) {
           // If manually expanded via sphere click, require deliberate downward scroll
           if (accum >= FORCED_COLLAPSE && !isJittering) {
@@ -1245,9 +1234,7 @@ export function Navbar() {
         }
       } else if (currentPhase === "sphere") {
         // If scrolled back up near top of page, expand immediately
-        if (y <= 35) {
-          next = "top";
-        } else if (y <= 180) {
+        if (y <= 180) {
           // Automatic expansion below 180px threshold
           next = "pill";
         } else if (!isJittering && accum <= ACCUM_EXPAND) {

@@ -42,6 +42,10 @@ const stableVh = () => {
 
 const clamp01 = gsap.utils.clamp(0, 1);
 
+// Portrait exit (desktop, Hero3D): how long the card takes to fade away once the section is left.
+// Long enough to read as a smooth fade, short enough that it is gone before the next section arrives.
+const PORTRAIT_EXIT_S = 0.8;
+
 // data-reveal = before | active | done. CSS only promotes layers (will-change) while "active" and
 // removes the filter entirely once "done", so dozens of words don't each keep a GPU layer forever.
 const setReveal = (el: HTMLElement, p: number) => {
@@ -224,16 +228,40 @@ export function About() {
         let undoReveal: () => void;
         if (USE_HERO_3D) {
           // the halftone's own intro plays on entry, and in reverse on exit
-          const hideCard = () => gsap.set(wrapEl, { autoAlpha: 0 });
+          let shown = false;
+          let exitTween: gsap.core.Tween | null = null;
+          const hideCard = () => {
+            exitTween?.kill();
+            exitTween = null;
+            shown = false;
+            gsap.set(wrapEl, { autoAlpha: 0 });
+          };
           const sync = (self: ScrollTrigger) => {
             const halftone = halftoneRef.current;
             if (self.isActive) {
+              // re-entering (even mid-exit): cancel the fade and bring the card straight back
+              exitTween?.kill();
+              exitTween = null;
+              shown = true;
               gsap.set(wrapEl, { autoAlpha: 1 });
               halftone?.playIn();
-            } else if (halftone) {
-              halftone.playOut(hideCard);
-            } else {
-              hideCard();
+            } else if (shown) {
+              if (!halftone) {
+                hideCard();
+                return;
+              }
+              // the dots play out while the whole card fades on its own timeline; the card is only
+              // hidden once that fade has finished, so it can't be cut off by the dots ending early
+              shown = false;
+              halftone.playOut(() => {});
+              exitTween?.kill();
+              exitTween = gsap.to(wrapEl, {
+                autoAlpha: 0,
+                duration: PORTRAIT_EXIT_S,
+                ease: "power2.inOut",
+                overwrite: true,
+                onComplete: () => { exitTween = null; },
+              });
             }
           };
           hideCard();
@@ -248,6 +276,7 @@ export function About() {
           const firstSync = requestAnimationFrame(() => sync(portrait));
           undoReveal = () => {
             cancelAnimationFrame(firstSync);
+            exitTween?.kill();
             portrait.kill();
             gsap.set(wrapEl, { clearProps: "opacity,visibility" });
           };

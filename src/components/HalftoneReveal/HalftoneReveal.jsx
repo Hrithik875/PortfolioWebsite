@@ -398,6 +398,7 @@ const HalftoneReveal = forwardRef(({
   intro = true,
   playIntro = true,
   introDuration = 2.2,
+  exitDuration = 0.3,
   className = '',
   style
 }, ref) => {
@@ -412,7 +413,9 @@ const HalftoneReveal = forwardRef(({
       triggerIntroRef.current?.(force);
     },
     playIn: () => playRef.current?.in(),
-    playOut: onDone => playRef.current?.out(onDone)
+    playOut: (onDone, opts) => playRef.current?.out(onDone, opts),
+    // snap to fully hidden this frame (use when the section is scrolled away quickly)
+    hideNow: onDone => playRef.current?.hide(onDone)
   }));
 
   const settings = {
@@ -440,7 +443,8 @@ const HalftoneReveal = forwardRef(({
     disableDrag: disableDrag !== undefined ? Boolean(disableDrag) : undefined,
     intro,
     playIntro: Boolean(playIntro),
-    introDuration: Math.max(0.1, Number(introDuration) || 2.2)
+    introDuration: Math.max(0.1, Number(introDuration) || 2.2),
+    exitDuration: Math.max(0.05, Number(exitDuration) || 0.3)
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -665,8 +669,12 @@ const HalftoneReveal = forwardRef(({
 
     // 0 = no dots, 1 = intro finished. Counts up on entry and back down on exit.
     const levelAt = now => {
-      const elapsed = (now - state.introStart) / 1000 / (settingsRef.current.introDuration || INTRO_SECONDS);
-      return state.exiting ? Math.max(0, state.exitFrom - elapsed) : Math.min(1, elapsed);
+      const secs = (now - state.introStart) / 1000;
+      if (state.exiting) {
+        // exit is quick: a fast scroll must not leave the dots behind
+        return Math.max(0, state.exitFrom - secs / (settingsRef.current.exitDuration || 0.3));
+      }
+      return Math.min(1, secs / (settingsRef.current.introDuration || INTRO_SECONDS));
     };
 
     const drawView = (s, now) => {
@@ -675,7 +683,7 @@ const HalftoneReveal = forwardRef(({
       const intro = !image
         ? 0
         : !s.intro || reduce
-        ? 1
+        ? (state.exiting ? levelAt(now) : 1)
         : !state.introStarted
         ? 0
         : levelAt(now);
@@ -807,7 +815,21 @@ const HalftoneReveal = forwardRef(({
       return 1 - Math.sqrt(1 - Math.min(1, (farthest + 0.45) / 1.7));
     };
 
+    // Snap to "no dots" right now: paints one empty frame synchronously, doesn't wait for rAF
+    // (which is capped, paused off-screen, and would otherwise lag behind a fast scroll).
+    const hide = onDone => {
+      state.shouldPlayIntro = false;
+      state.introStarted = true;
+      state.exiting = true;
+      state.exitFrom = 0;
+      state.introStart = performance.now();
+      state.onExit = null;
+      if (state.image) drawView(settingsRef.current, state.introStart);
+      onDone?.();
+    };
+
     playRef.current = {
+      hide,
       in: () => {
         state.shouldPlayIntro = true;
         state.onExit = null;
@@ -820,7 +842,11 @@ const HalftoneReveal = forwardRef(({
         state.introStart = now - level * duration * 1000;
         wake();
       },
-      out: onDone => {
+      out: (onDone, opts) => {
+        if (opts && opts.instant) {
+          hide(onDone);
+          return;
+        }
         state.shouldPlayIntro = false;
         const now = performance.now();
         if (!state.introStarted || (state.exiting && levelAt(now) <= 0)) {
@@ -978,9 +1004,15 @@ const HalftoneReveal = forwardRef(({
       if (visible) {
         last = 0;
         wake();
-      } else if (raf) {
-        cancelAnimationFrame(raf);
-        raf = 0;
+      } else {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+        if (state.exiting && playRef.current) {
+          const done = state.onExit;
+          playRef.current.hide(done);
+        }
       }
     });
     intersection.observe(container);

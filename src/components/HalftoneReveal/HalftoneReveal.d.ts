@@ -3,7 +3,9 @@ import { CSSProperties, ForwardRefExoticComponent, RefAttributes } from 'react';
 export interface HalftoneRevealHandle {
   startIntro: (force?: boolean) => void;
   playIn: () => void;
-  playOut: (onDone?: () => void) => void;
+  playOut: (onDone?: () => void, opts?: { instant?: boolean }) => void;
+  /** Snap to fully hidden this frame (for fast scroll-away). */
+  hideNow: (onDone?: () => void) => void;
 }
 
 export interface HalftoneRevealProps {
@@ -33,6 +35,8 @@ export interface HalftoneRevealProps {
   intro?: boolean;
   playIntro?: boolean;
   introDuration?: number;
+  /** Seconds for a full exit (default 0.3). */
+  exitDuration?: number;
   className?: string;
   style?: CSSProperties;
 }
