@@ -20,7 +20,7 @@
  *   SIGNATURE_SRC  transparent PNG/SVG of the signature
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Lenis from "lenis";
 import * as THREE from "three";
 import { getFontFamily, whenFontsReady } from "@/lib/fonts-ready";
@@ -533,6 +533,29 @@ function tint(img: HTMLImageElement, color: string): HTMLCanvasElement {
   return c;
 }
 
+/**
+ * `document.fonts.ready` only waits for fonts that were already *requested*.
+ * The canvas uses weights (700) the DOM may never have asked for yet, so on a
+ * cold load the browser could draw the headline mask / paper with a fallback
+ * font — a different width, a different layout, and different on every
+ * refresh. Explicitly request every face we draw with, then wait.
+ */
+const FONT_SAMPLE =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,:;%+&()/–—·’×→";
+async function ensureFonts(): Promise<void> {
+  if (typeof document === "undefined" || !document.fonts) return;
+  const fam = getFontFamily("--font-sans");
+  try {
+    await Promise.all([
+      document.fonts.load(`400 100px ${fam}`, FONT_SAMPLE),
+      document.fonts.load(`700 100px ${fam}`, FONT_SAMPLE),
+    ]);
+    await document.fonts.ready;
+  } catch {
+    /* fall through — draw with whatever is available */
+  }
+}
+
 /* ──────────────────────────── Paper texture ──────────────────────────── */
 
 const serifFont = (size: number) =>
@@ -967,6 +990,7 @@ async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | nul
   const { section, stage, host, headline } = refs;
 
   await whenFontsReady();
+  await ensureFonts();
   const [logoDarkImg, logoLightImg, signatureImg] = await Promise.all([
     loadImage(LOGO_DARK_SRC),
     loadImage(LOGO_LIGHT_SRC),
@@ -1097,6 +1121,8 @@ async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | nul
     height: "100%",
     pointerEvents: "none",
     zIndex: "1",
+    opacity: "0",
+    transition: "opacity .3s ease",
   });
   stage.insertBefore(hlRenderer.domElement, host);
 
@@ -1474,7 +1500,8 @@ async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | nul
       hlDirty = false;
       if (!glShown) {
         glShown = true;
-        section.classList.add("rs-gl"); // hide the DOM headline, canvas takes over
+        section.classList.add("rs-gl");
+        hlRenderer.domElement.style.opacity = "1"; // first frame is drawn → fade in
       }
     }
 
@@ -1553,6 +1580,8 @@ async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | nul
 
 /* ───────────────────────────── Page ───────────────────────────── */
 
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export default function ResumePage() {
   const sectionRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -1561,7 +1590,7 @@ export default function ResumePage() {
   const [theme, setTheme] = useState<ThemeName>("light");
 
   /* keep the DOM/CSS side (background, DOM headline, flat fallback) in sync */
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     setTheme(detectTheme());
     return subscribeTheme(setTheme);
   }, []);
@@ -1742,7 +1771,10 @@ html.lenis, html.lenis body { height: auto; }
   overflow: hidden; background: var(--rs-bg);
 }
 
-.rs-hl { position: absolute; left: 0; top: 0; width: 100%; }
+/* The DOM headline never shows while the canvas version is loading — it used to
+   flash first (different weight / size / position) and then snap to the canvas. */
+.rs-hl { position: absolute; left: 0; top: 0; width: 100%; opacity: 0; pointer-events: none; }
+.rs-fallback .rs-hl { opacity: 1; }
 .rs-layer {
   width: 100%; padding-left: ${HEADLINE_PAD_LEFT_VW}vw; box-sizing: border-box;
   color: var(--rs-ink);
@@ -1750,7 +1782,7 @@ html.lenis, html.lenis body { height: auto; }
 .rs-row {
   display: block; white-space: pre;
   font-family: var(--font-sans-stack);
-  font-weight: 400;
+  font-weight: 700;
   font-size: ${HEADLINE_FONT_VW}vw;
   line-height: ${HEADLINE_LINE_HEIGHT};
   letter-spacing: ${HEADLINE_TRACKING}em;

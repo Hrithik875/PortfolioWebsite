@@ -1965,13 +1965,13 @@ export function Navbar() {
             })}
           </div>
 
-          {/* Group 2: Resume + Contact */}
-          <div className="mt-6 flex flex-col items-end">
+          {/* Group 2: Resume + Contact (pointer-events-auto: <nav> is pointer-events-none) */}
+          <div className="mt-6 flex flex-col items-end pointer-events-auto">
             <div style={menuItemStyle(menuOpen, navLinks.length)}>
               <Link
                 href="/resume"
                 tabIndex={menuOpen ? 0 : -1}
-                onClick={() => setIsMobileMenuOpen(false)}
+                onClick={(e) => handleNavClick(e, "/resume")}
                 className={`${menuRowClass} font-medium ${
                   pathname === "/resume" || pathname.startsWith("/resume/")
                     ? "!text-[#d20c0c]"
@@ -1986,7 +1986,7 @@ export function Navbar() {
               <Link
                 href="/contact"
                 tabIndex={menuOpen ? 0 : -1}
-                onClick={() => setIsMobileMenuOpen(false)}
+                onClick={(e) => handleNavClick(e, "/contact")}
                 className={`${menuRowClass} font-medium ${
                   pathname === "/contact" || pathname.startsWith("/contact/")
                     ? "!text-[#d20c0c]"
@@ -1999,8 +1999,8 @@ export function Navbar() {
             </div>
           </div>
 
-          {/* Group 3: theme toggle (takes the place of "Logout" in the reference) */}
-          <div className="mt-6 flex flex-col items-end">
+          {/* Group 3: theme toggle (pointer-events-auto: <nav> is pointer-events-none) */}
+          <div className="mt-6 flex flex-col items-end pointer-events-auto">
             <div style={menuItemStyle(menuOpen, navLinks.length + 2)}>
               <button
                 type="button"
