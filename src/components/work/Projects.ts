@@ -3,11 +3,9 @@ import type { CSSProperties } from "react";
 export const ACCENT = "#e11d2e"; // the one accent of the Work page (cursor, text-reveal flash, …)
 
 export type GalleryBlock = {
-  src?: string;
-  bg: string;
+  src: string;
+  type?: "image" | "video";
   ratio: number;
-  pad?: string;
-  frame?: string;
 };
 
 export type ProjectLink = { label: string; href?: string };
@@ -50,14 +48,11 @@ export function previewYear(year: string): string {
 const g = (a: string, b: string, c?: string) =>
   `linear-gradient(160deg, ${a} 0%, ${b} ${c ? "55%" : "100%"}${c ? `, ${c} 100%` : ""})`;
 
-const gallery = (a: string, b: string): GalleryBlock[] => [
-  { bg: g(a, b), ratio: 1.1 },
-  { bg: "#f4f6f8", ratio: 1.55, pad: "6%", frame: "#dcdcdc" },
-  { bg: g(b, a), ratio: 1.4 },
-  { bg: "#ffffff", ratio: 1.25, pad: "8%", frame: "#cfcfcf" },
-  { bg: g(a, "#111111"), ratio: 1.35 },
-  { bg: g("#efefef", b), ratio: 1.6, pad: "5%", frame: "#e6e6e6" },
-];
+const gallery = (...files: string[]): GalleryBlock[] => files.map((src) => ({
+  src: `/images/work/gallery/${src}`,
+  type: src.toLowerCase().endsWith(".mp4") ? "video" : "image",
+  ratio: 1.6,
+}));
 
 /** Project content and carousel order follow the supplied Projects.pdf. */
 export const PROJECTS: Project[] = [
@@ -84,7 +79,7 @@ export const PROJECTS: Project[] = [
       { label: "API Docs", href: "https://archguide-backend-production.up.railway.app/docs" },
     ],
     imageDesktop: "/images/work/ArchGuide_D.webp", imageMobile: "/images/work/ArchGuide_M.webp",
-    gradient: g("#0b2a73", "#d1308b", "#f4a73a"), tint: "#e6e4ff", gallery: gallery("#0b2a73", "#d1308b"),
+    gradient: g("#0b2a73", "#d1308b", "#f4a73a"), tint: "#e6e4ff", gallery: gallery("archguide1.webp", "archguide2.webp", "archguide3.webp"),
   },
   {
     id: "justibot",
@@ -104,7 +99,7 @@ export const PROJECTS: Project[] = [
     tags: ["RAG", "Hybrid Search", "Reranking", "Legal Tech", "LLM Routing", "Hallucination Detection", "Semantic Caching", "Observability", "Evaluation", "Full Stack"],
     links: [{ label: "GitHub", href: "https://github.com/Hrithik875/JustiBot" }],
     imageDesktop: "/images/work/JustiBot_D.webp", imageMobile: "/images/work/JustiBot_M.webp",
-    gradient: g("#123c5a", "#56a9a1", "#e4c987"), tint: "#e3f4ff", gallery: gallery("#123c5a", "#56a9a1"),
+    gradient: g("#123c5a", "#56a9a1", "#e4c987"), tint: "#e3f4ff", gallery: gallery("justibot1.webp", "justibot2.webp", "justibot3.webp", "justibot4.webp"),
   },
   {
     id: "fraud-detection",
@@ -124,7 +119,7 @@ export const PROJECTS: Project[] = [
     tags: ["Streaming", "Kafka", "Spark", "Fraud Detection", "Real-Time", "Data Engineering", "PostgreSQL", "Docker", "Benchmarking", "ML Evaluation"],
     links: [{ label: "GitHub", href: "https://github.com/Hrithik875/FRAUD-DETECTION-PIPELINE" }],
     imageDesktop: "/images/work/FraudDetection_D.webp", imageMobile: "/images/work/FraudDetection_M.webp",
-    gradient: g("#132c32", "#2c8269", "#b5c98a"), tint: "#e8f4eb", gallery: gallery("#132c32", "#2c8269"),
+    gradient: g("#132c32", "#2c8269", "#b5c98a"), tint: "#e8f4eb", gallery: gallery("FraudDetection1.webp", "FraudDetection2.webp", "FraudDetection3.webp"),
   },
   {
     id: "ai-erp-assistant",
@@ -147,7 +142,7 @@ export const PROJECTS: Project[] = [
       { label: "Paper: submitted to ICETICS 2027 (under review)" },
     ],
     imageDesktop: "/images/work/AI_ERP_D.webp", imageMobile: "/images/work/AI_ERP_M.webp",
-    gradient: g("#0b2a73", "#d1308b", "#f4a73a"), tint: "#e6e4ff", gallery: gallery("#0b2a73", "#d1308b"),
+    gradient: g("#0b2a73", "#d1308b", "#f4a73a"), tint: "#e6e4ff", gallery: gallery("AI_ERP_1.webp", "AI_ERP_2.webp", "AI_ERP_3.webp", "AI_ERP_4.webp", "AI_ERP_5.webp", "AI_ERP_6.webp", "AI_ERP_7.webp"),
   },
   {
     id: "icnews-website",
@@ -167,7 +162,7 @@ export const PROJECTS: Project[] = [
     tags: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Framer Motion", "Client Project", "Conference Website", "Responsive Design", "cPanel", "BMSCE"],
     links: [{ label: "Live Site", href: "https://icnews.ece.bmsce.in/" }],
     imageDesktop: "/images/work/ICNEWS_D.webp", imageMobile: "/images/work/ICNEWS_M.webp",
-    gradient: g("#07112b", "#1d3f9c", "#5b7fd8"), tint: "#e4e9f8", gallery: gallery("#07112b", "#5b7fd8"),
+    gradient: g("#07112b", "#1d3f9c", "#5b7fd8"), tint: "#e4e9f8", gallery: gallery("icnews1.webp", "ICNEWS2.mp4"),
   },
   {
     id: "acm-platform",
@@ -191,7 +186,7 @@ export const PROJECTS: Project[] = [
       { label: "GitHub", href: "https://github.com/acm-bmsce/BMSCE-ACM-STUDENT-CHAPTER-WEBSITE" },
     ],
     imageDesktop: "/images/work/BMSCE_ACM_D.webp", imageMobile: "/images/work/BMSCE_ACM_M.webp",
-    gradient: g("#4d58b0", "#8c7fb8", "#d9d0c4"), tint: "#e8ebff", gallery: gallery("#4d58b0", "#d9d0c4"),
+    gradient: g("#4d58b0", "#8c7fb8", "#d9d0c4"), tint: "#e8ebff", gallery: gallery("BMSCEACM1.webp", "BMSCEACM2.webp", "BMSCEACM3.webp", "BMSCEACM4.webp", "BMSCEACM5.webp", "BMSCEACM6.webp", "BMSCEACM7.webp", "BMSCEACM8.webp"),
   },
   {
     id: "velvory",
@@ -210,7 +205,7 @@ export const PROJECTS: Project[] = [
     tags: ["Shopify", "E-commerce", "UI/UX Design", "Theme Customization", "Content Strategy", "Conversion Optimization", "Client Project", "Internship"],
     links: [{ label: "Live Site", href: "https://velvory.co.in" }],
     imageDesktop: "/images/work/Velvory_D.webp", imageMobile: "/images/work/Velvory_M.webp",
-    gradient: g("#1a1a1a", "#6b21a8", "#d20c0c"), tint: "#f3e8ff", gallery: gallery("#1a1a1a", "#6b21a8"),
+    gradient: g("#1a1a1a", "#6b21a8", "#d20c0c"), tint: "#f3e8ff", gallery: gallery("Velvory1.webp", "velvory2.webp", "velvory3.webp"),
   },
   {
     id: "algorithm-visualizer",
@@ -234,6 +229,6 @@ export const PROJECTS: Project[] = [
       { label: "GitHub", href: "https://github.com/Hrithik875/Graph-Algorithm-Visualizer" },
     ],
     imageDesktop: "/images/work/Algorithm_Visualizer_D.webp", imageMobile: "/images/work/Algorithm_Visualizer_M.webp",
-    gradient: g("#d9a07e", "#8a5a44", "#2a1812"), tint: "#fbf5f3", gallery: gallery("#d9a07e", "#2a1812"),
+    gradient: g("#d9a07e", "#8a5a44", "#2a1812"), tint: "#fbf5f3", gallery: gallery("ALGOVISUALIZER1.webp", "ALGOVISUALIZER2.mp4"),
   },
 ];

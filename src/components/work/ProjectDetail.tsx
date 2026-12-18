@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ScrambleText from "./ScrambleText";
 import { coverImageVars, previewYear, type GalleryBlock, type Project } from "./Projects";
@@ -32,6 +32,7 @@ import { coverImageVars, previewYear, type GalleryBlock, type Project } from "./
 const MONO = 'var(--font-mono, ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace)';
 const EASE = "cubic-bezier(.16,1,.3,1)";
 const SMOOTH = "cubic-bezier(.4,0,.2,1)";
+const QUINT = "cubic-bezier(.22,1,.36,1)"; // gallery entry curve – fitted to the reference footage frame by frame
 const MOVE = "cubic-bezier(.76,0,.24,1)";
 const FADE = "cubic-bezier(.45,.05,.25,1)"; // soft ease-in-out for the detail <-> clock cross-fade (entry)
 const FADE_OUT = "cubic-bezier(.37,0,.63,1)"; // sine ease-in-out: the gentlest curve, used for the exit
@@ -209,33 +210,208 @@ function Hero({
   );
 }
 
+function GalleryMedia({ b, style }: { b: GalleryBlock; style: React.CSSProperties }) {
+  if (b.type === "video") {
+    return <video src={b.src} autoPlay muted loop playsInline preload="metadata" style={style} />;
+  }
+  return <img src={b.src} alt="" decoding="async" style={style} />;
+}
+
+/* ───────────────────────── gallery ───────────────────────── */
+
+const GAP = 10; // padding around the gallery AND gap between pictures (matches the reference)
+const RADIUS = 10; // rounded corners of every picture / video
+
+/** natural aspect ratios are cached per file, so re-opening a project never re-measures */
+const ratioCache = new Map<string, number>();
+
+/** reads the REAL width / height of an image or video (the `ratio` in Projects.ts is only a fallback) */
+function measureRatio(b: GalleryBlock): Promise<number> {
+  const cached = ratioCache.get(b.src);
+  if (cached) return Promise.resolve(cached);
+  return new Promise((resolve) => {
+    let finished = false;
+    const done = (r: number | null) => {
+      if (finished) return;
+      finished = true;
+      const ok = !!r && Number.isFinite(r) && r > 0;
+      if (ok) ratioCache.set(b.src, r as number);
+      resolve(ok ? (r as number) : b.ratio);
+    };
+    window.setTimeout(() => done(null), 6000); // never block the gallery on a slow file
+    if (b.type === "video") {
+      const v = document.createElement("video");
+      v.preload = "metadata";
+      v.muted = true;
+      v.onloadedmetadata = () => done(v.videoWidth / v.videoHeight);
+      v.onerror = () => done(null);
+      v.src = b.src;
+    } else {
+      const im = new Image();
+      im.onload = () => done(im.naturalWidth / im.naturalHeight);
+      im.onerror = () => done(null);
+      im.src = b.src;
+    }
+  });
+}
+
+/** gallery blocks carrying their true ratios; `ready` flips once every file has been measured */
+function useMeasuredGallery(gallery: GalleryBlock[], key: string) {
+  const [measured, setMeasured] = useState<{ key: string; ratios: number[] } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all(gallery.map(measureRatio)).then((ratios) => {
+      if (alive) setMeasured({ key, ratios });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [gallery, key]);
+  const ready = measured?.key === key;
+  const blocks = useMemo(
+    () => (ready ? gallery.map((b, i) => ({ ...b, ratio: measured!.ratios[i] ?? b.ratio })) : gallery),
+    [ready, gallery, measured],
+  );
+  return { blocks, ready };
+}
+
+type Item = { i: number; b: GalleryBlock };
+
+/**
+ * Two neighbouring portrait / square pictures share a row (equal height, each as wide as its own ratio asks);
+ * everything else gets a row of its own. Mobile is always one picture per row.
+ */
+function buildRows(blocks: GalleryBlock[], pair: boolean): Item[][] {
+  const rows: Item[][] = [];
+  for (let k = 0; k < blocks.length; ) {
+    const a = { i: k, b: blocks[k] };
+    const n = blocks[k + 1];
+    if (pair && n && a.b.ratio < 1.15 && n.ratio < 1.15) {
+      rows.push([a, { i: k + 1, b: n }]);
+      k += 2;
+    } else {
+      rows.push([a]);
+      k += 1;
+    }
+  }
+  return rows;
+}
+
+/**
+ * Gallery entry – reproduced from the reference footage (30 fps, measured frame by frame):
+ *   • every picture / video is a card that grows from scale .3 → 1 around its own BOTTOM-RIGHT corner
+ *     (its right edge never moves; the picture inside, and the rounded corners, scale with it)
+ *   • opacity goes 0 → 1 on the very same curve (cubic-bezier(.22,1,.36,1), ≈1.3 s)
+ *   • no stagger: both pictures of a row start on the same frame
+ *   • it fires once per row, as soon as the row's top passes ≈60 % of the way down the scroller –
+ *     so a card is already growing while it is still mostly below the fold
+ */
+const ENTRY_FROM = 0.3;
+const ENTRY_MS = 1300;
+
+function GalleryRow({
+  items,
+  active,
+  scrollerRef,
+  onOpen,
+  setRef,
+  keyPrefix,
+}: {
+  items: Item[];
+  active: boolean;
+  scrollerRef: React.RefObject<HTMLDivElement | null>;
+  onOpen: (i: number) => void;
+  setRef: (i: number, el: HTMLDivElement | null) => void;
+  keyPrefix: string;
+}) {
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [inView, setInView] = useState(false);
+
+  useEffect(() => {
+    if (!active || inView) return;
+    const el = rowRef.current;
+    if (!el) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+    // the ROW (never transformed) is observed, so the scaled-down cards can't delay their own trigger
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          io.disconnect();
+        }
+      },
+      { root: scrollerRef.current, threshold: 0, rootMargin: "0px 0px -40% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [active, inView, scrollerRef]);
+
+  return (
+    <div ref={rowRef} style={{ display: "flex", alignItems: "flex-start", gap: GAP }}>
+      {items.map((it) => (
+        <Block key={`${keyPrefix}-${it.i}`} b={it.b} single={items.length === 1} inView={inView} onOpen={() => onOpen(it.i)} innerRef={(el) => setRef(it.i, el)} />
+      ))}
+    </div>
+  );
+}
+
+/** One gallery picture / video. The outer box only does layout (the lightbox measures it); the card inside animates. */
 function Block({
   b,
-  desktop,
+  single,
+  inView,
   onOpen,
   innerRef,
 }: {
   b: GalleryBlock;
-  desktop: boolean;
+  single: boolean;
+  inView: boolean;
   onOpen: () => void;
   innerRef: (el: HTMLDivElement | null) => void;
 }) {
-  const img: React.CSSProperties = {
-    backgroundImage: b.src ? `url(${b.src})` : b.bg,
-    backgroundSize: "cover",
-    backgroundPosition: "center",
-    aspectRatio: String(b.ratio),
-  };
-  if (!desktop) {
-    return (
-      <div style={{ background: b.frame, padding: b.pad ? "4%" : 0, borderRadius: 8, overflow: "hidden" }}>
-        <div ref={innerRef} data-cursor="FOCUS" role="button" aria-label="View picture" onClick={onOpen} style={{ ...img, borderRadius: 8 }} />
-      </div>
-    );
-  }
   return (
-    <div style={{ background: b.frame ?? "transparent", padding: b.pad ?? 0 }}>
-      <div ref={innerRef} data-cursor="FOCUS" role="button" aria-label="View picture" onClick={onOpen} style={img} />
+    <div
+      ref={innerRef}
+      data-cursor="FOCUS"
+      role="button"
+      aria-label={b.type === "video" ? "View video" : "View picture"}
+      onClick={onOpen}
+      style={{
+        position: "relative",
+        flex: `${b.ratio} 1 0%`,
+        minWidth: 0,
+        aspectRatio: String(b.ratio),
+        // a lone tall picture must not become taller than the panel itself
+        ...(single ? { maxWidth: `calc(92cqh * ${b.ratio})`, marginInline: "auto" } : null),
+        pointerEvents: inView ? "auto" : "none",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          overflow: "hidden",
+          borderRadius: RADIUS,
+          transformOrigin: "100% 100%",
+          opacity: inView ? 1 : 0,
+          transform: inView ? "scale(1)" : `scale(${ENTRY_FROM})`,
+          transition: inView ? `transform ${ENTRY_MS}ms ${QUINT}, opacity ${ENTRY_MS}ms ${QUINT}` : "none",
+          willChange: "transform, opacity",
+        }}
+      >
+        <GalleryMedia
+          b={b}
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover", // the box already has the file's own ratio, so nothing is actually cropped
+            display: "block",
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -526,16 +702,10 @@ function Lightbox({
               ref={(el) => {
                 flipEls.current[i] = el;
               }}
-              style={{
-                width: "100%",
-                height: "100%",
-                backgroundImage: b.src ? `url(${b.src})` : b.bg,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-                borderRadius: isDesktop ? 0 : 8,
-                willChange: "transform",
-              }}
-            />
+              style={{ width: "100%", height: "100%", borderRadius: RADIUS, overflow: "hidden", willChange: "transform" }}
+            >
+              <GalleryMedia b={b} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+            </div>
           </div>
         );
       })}
@@ -983,7 +1153,8 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
         )
       : null;
 
-  const blocks = project.gallery.slice(1); // block 0 is the cover, shown as the hero
+  const { blocks, ready: galleryReady } = useMeasuredGallery(project.gallery, project.id);
+  const rows = buildRows(blocks, isDesktop);
 
   return (
     <>
@@ -1008,23 +1179,26 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
         >
           <Hero project={project} geo={geo} shown={shown} closing={closing} startShade={startShade} isDesktop={isDesktop} textShown={textShown} />
 
-          {/* pictures only – on phones the details live behind the "i" button */}
+          {/* pictures only – on phones the details live behind the "i" button.
+              Padding around + gap between, rounded, each at its own true ratio (never cropped to a fixed size). */}
           <div
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: isDesktop ? 0 : 8,
-              padding: isDesktop ? 0 : "8px 16px",
+              gap: GAP,
+              padding: GAP,
               flex: "none",
             }}
           >
-            {blocks.map((b, i) => (
-              <Block
-                key={`${project.id}-${i}`}
-                b={b}
-                desktop={isDesktop}
-                onOpen={() => setLb(i)}
-                innerRef={(el) => {
+            {rows.map((row, ri) => (
+              <GalleryRow
+                key={`${project.id}-r${ri}`}
+                keyPrefix={project.id}
+                items={row}
+                active={galleryReady}
+                scrollerRef={scrollerRef}
+                onOpen={setLb}
+                setRef={(i, el) => {
                   galRefs.current[i] = el;
                 }}
               />
