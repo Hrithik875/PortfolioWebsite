@@ -398,7 +398,7 @@ const HalftoneReveal = forwardRef(({
   intro = true,
   playIntro = true,
   introDuration = 2.2,
-  exitDuration = 0.3,
+  exitDuration = 0.9,
   className = '',
   style
 }, ref) => {
@@ -444,7 +444,7 @@ const HalftoneReveal = forwardRef(({
     intro,
     playIntro: Boolean(playIntro),
     introDuration: Math.max(0.1, Number(introDuration) || 2.2),
-    exitDuration: Math.max(0.05, Number(exitDuration) || 0.3)
+    exitDuration: Math.max(0.05, Number(exitDuration) || 0.9)
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -672,7 +672,7 @@ const HalftoneReveal = forwardRef(({
       const secs = (now - state.introStart) / 1000;
       if (state.exiting) {
         // exit is quick: a fast scroll must not leave the dots behind
-        return Math.max(0, state.exitFrom - secs / (settingsRef.current.exitDuration || 0.3));
+        return Math.max(0, state.exitFrom - secs / (settingsRef.current.exitDuration || 0.9));
       }
       return Math.min(1, secs / (settingsRef.current.introDuration || INTRO_SECONDS));
     };

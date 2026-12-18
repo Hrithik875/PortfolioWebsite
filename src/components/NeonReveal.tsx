@@ -91,6 +91,8 @@ export const NEON_SETTINGS: Partial<NeonRevealProps> = {};
 
 export interface NeonRevealHandle {
   replay: () => void;
+  /** Silently return to the dark "off" state (no cut animation, no lit frame). */
+  reset: () => void;
 }
 
 export interface NeonRevealProps {
@@ -651,7 +653,25 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
     wake();
   };
 
-  useImperativeHandle(ref, () => ({ replay: () => cutThenPlay() }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* Jump straight back to the unlit state. Unlike replay() this never shows the
+     tube: replay() on a finished reveal runs the "cut" animation, which starts
+     at full brightness (a visible flash) before re-igniting. */
+  const resetToOff = () => {
+    const s = S.current;
+    if (s.raf) {
+      cancelAnimationFrame(s.raf);
+      s.raf = 0;
+    }
+    s.phase = "off";
+    s.level = 0;
+    s.started = false;
+    s.done = false;
+    s.kick = -1e9;
+    s.last = 0;
+    draw(0); // paint one dark frame so nothing lit is left in the buffer
+  };
+
+  useImperativeHandle(ref, () => ({ replay: () => cutThenPlay(), reset: () => resetToOff() }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── WebGL setup (also used to recover from context loss) ── */
   const releaseGL = () => {

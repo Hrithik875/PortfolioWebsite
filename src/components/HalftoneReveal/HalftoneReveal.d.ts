@@ -35,7 +35,7 @@ export interface HalftoneRevealProps {
   intro?: boolean;
   playIntro?: boolean;
   introDuration?: number;
-  /** Seconds for a full exit (default 0.3). */
+  /** Seconds for a full exit (default 0.9). */
   exitDuration?: number;
   className?: string;
   style?: CSSProperties;

@@ -42,9 +42,15 @@ const stableVh = () => {
 
 const clamp01 = gsap.utils.clamp(0, 1);
 
-// Portrait exit (desktop, Hero3D): how long the card takes to fade away once the section is left.
-// Long enough to read as a smooth fade, short enough that it is gone before the next section arrives.
-const PORTRAIT_EXIT_S = 0.8;
+// Portrait exit (desktop, Hero3D): the dots dissolve (HalftoneReveal exitDuration) while the card fades
+// out right behind them, so there is never a blank card left on screen after the dots are gone.
+const PORTRAIT_DOTS_EXIT_S = 1.1;   // full dot dissolve (scaled down by how far the intro had got)
+const PORTRAIT_EXIT_S = 0.9;        // card fade
+const PORTRAIT_EXIT_DELAY_S = 0.15; // lets the dots start dissolving first
+// Scrolling back UP into the hero: the card's opacity is also capped by scroll position, so it reaches zero
+// exactly where the hero starts fading in (Hero3D: p = 0.93, about 0.25 viewport heights above About's top),
+// however fast the user scrolls. The timed fade above can only make it go away sooner, never later.
+const PORTRAIT_HARD_HIDE_VH = 0.25;
 
 // data-reveal = before | active | done. CSS only promotes layers (will-change) while "active" and
 // removes the filter entirely once "done", so dozens of words don't each keep a GPU layer forever.
@@ -229,7 +235,14 @@ export function About() {
         if (USE_HERO_3D) {
           // the halftone's own intro plays on entry, and in reverse on exit
           let shown = false;
+          let capUp = 1;   // scroll-driven ceiling for the card's opacity while it exits upwards (into the hero)
+          let capDown = 1; // same, while it exits downwards (into the next section)
           let exitTween: gsap.core.Tween | null = null;
+          const applyCap = () => {
+            if (shown) return;
+            const cap = Math.min(capUp, capDown);
+            if ((parseFloat(wrapEl.style.opacity) || 0) > cap) wrapEl.style.opacity = String(cap);
+          };
           const hideCard = () => {
             exitTween?.kill();
             exitTween = null;
@@ -243,6 +256,8 @@ export function About() {
               exitTween?.kill();
               exitTween = null;
               shown = true;
+              capUp = 1;
+              capDown = 1;
               gsap.set(wrapEl, { autoAlpha: 1 });
               halftone?.playIn();
             } else if (shown) {
@@ -258,13 +273,30 @@ export function About() {
               exitTween = gsap.to(wrapEl, {
                 autoAlpha: 0,
                 duration: PORTRAIT_EXIT_S,
-                ease: "power2.inOut",
+                delay: PORTRAIT_EXIT_DELAY_S,
+                ease: "sine.inOut",
                 overwrite: true,
+                onUpdate: applyCap,
                 onComplete: () => { exitTween = null; },
               });
             }
           };
           hideCard();
+          // Backstop: scrolled back up into the hero far enough that the lens is about to fill the view.
+          // Whatever the exit animation is still doing, snap the portrait away so it can't linger over it.
+          const capEase = gsap.parseEase("sine.inOut");
+          const hardHide = ScrollTrigger.create({
+            start: () => rootTop() - PORTRAIT_HARD_HIDE_VH * vh(),
+            end: () => rootTop() + 0.02 * vh(),
+            onUpdate: (self) => {
+              capUp = capEase(self.progress);
+              applyCap();
+            },
+            onLeaveBack: () => {
+              halftoneRef.current?.hideNow();
+              hideCard();
+            },
+          });
           const portrait = ScrollTrigger.create({
             start: () => rootTop() + 0.02 * vh(),   // same point the old fade-in started
             endTrigger: block,
@@ -272,12 +304,29 @@ export function About() {
             onToggle: sync,
             onRefresh: sync,
           });
+          // Backstop, downwards: the next section (the avatar) arrives when About's bottom reaches the bottom of
+          // the viewport. The card fades with scroll from where its own exit starts to that point, and is cut
+          // the moment it is passed, so a fast scroll can't carry it over the next section.
+          const hardHideDown = ScrollTrigger.create({
+            start: () => portrait.end,
+            end: () => Math.max(portrait.end + 0.15 * vh(), rootTop() + rootEl.offsetHeight - vh()),
+            onUpdate: (self) => {
+              capDown = capEase(1 - self.progress);
+              applyCap();
+            },
+            onLeave: () => {
+              halftoneRef.current?.hideNow();
+              hideCard();
+            },
+          });
           // the halftone canvas is ready one frame later (matters when the page loads mid-section)
           const firstSync = requestAnimationFrame(() => sync(portrait));
           undoReveal = () => {
             cancelAnimationFrame(firstSync);
             exitTween?.kill();
             portrait.kill();
+            hardHide.kill();
+            hardHideDown.kill();
             gsap.set(wrapEl, { clearProps: "opacity,visibility" });
           };
         } else {
@@ -483,6 +532,7 @@ export function About() {
               revealRadius={160}
               playIntro={playHalftone}
               introDuration={2.2}
+              exitDuration={PORTRAIT_DOTS_EXIT_S}
               style={{ width: "100%", height: "100%" }}
             />
           </div>

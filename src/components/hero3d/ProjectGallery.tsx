@@ -31,6 +31,11 @@ const LINES: [string, boolean][][] = [
 ];
 const TEXT_Y = { desktop: 0.66, phone: 0.72 }; // 1 = top of screen, 0 = middle
 const WORD_STAGGER = 0.45;
+// Neon timing (scroll progress). The wrapper only becomes visible AFTER the reveal has been started, and the
+// neon is only reset to its dark state once the wrapper is fully hidden again (gap = hysteresis).
+const NEON_START = 0.18;
+const NEON_RESET = 0.17;
+const NEON_FADE = 0.03;
 
 const GALLERY_MODEL = '/models/avatar-web.glb?gallery';
 const TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
@@ -322,14 +327,17 @@ export default function ProjectGallery() {
       avatar.current = lerp(0.84, 0.34, clamp(now / 0.14, 0, 1)); // immediate zoom-out from the lens
       cover.current!.style.opacity = String(1 - clamp(now / 0.015, 0, 1));
       if (neonWrap.current) {
-        neonWrap.current.style.opacity = String(clamp((now - 0.17) / 0.03, 0, 1));
+        neonWrap.current.style.opacity = String(clamp((now - NEON_START) / NEON_FADE, 0, 1));
       }
-      if (now >= 0.18 && !neonTriggered.current && activeRef.current && neonRef.current) {
+      if (now >= NEON_START && !neonTriggered.current && activeRef.current && neonRef.current) {
         neonTriggered.current = true;
         setNeonActive(true);
-        neonRef.current?.replay();
-      } else if (now < 0.05 && neonTriggered.current) {
+        // always starts from the dark state (see reset below), so this is a clean first ignition, never a cut
+        neonRef.current.replay();
+      } else if (now < NEON_RESET && neonTriggered.current) {
+        // wrapper is invisible here: put the neon back to dark so the next entry can't show the old lit frame
         neonTriggered.current = false;
+        neonRef.current?.reset();
         setNeonActive(false);
       }
     };
