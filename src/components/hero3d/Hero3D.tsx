@@ -5,6 +5,7 @@ import { CustomEase } from 'gsap/CustomEase';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import SafeCanvas from '@/components/SafeCanvas';
 import NeonReveal, { NEON_SETTINGS, type NeonRevealHandle } from '@/components/NeonReveal';
+import ScrambleText from '@/components/work/ScrambleText';
 import { useMenuPaused } from '@/lib/freezePage';
 import TechText from '@/components/TechText';
 import Avatar from './Avatar';
@@ -368,11 +369,11 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
           <div className={`${s.info} ${techReady ? s.infoShow : ''}`}>
             <div className={`${s.infoCol} ${s.infoLeft}`}>
               <span className={s.infoLabel}>{INFO_LEFT.label}</span>
-              <span className={s.infoMain}>{INFO_LEFT.main}</span>
+              <span className={s.infoMain}><ScrambleText text={INFO_LEFT.main} run={techReady} duration={650} /></span>
             </div>
             <div className={`${s.infoCol} ${s.infoRight}`}>
               <span className={s.infoLabel}>{INFO_RIGHT.label}</span>
-              <span className={s.infoMain}>{INFO_RIGHT.main}</span>
+              <span className={s.infoMain}><ScrambleText text={INFO_RIGHT.main} run={techReady} delay={140} duration={650} /></span>
             </div>
           </div>
         </div>
