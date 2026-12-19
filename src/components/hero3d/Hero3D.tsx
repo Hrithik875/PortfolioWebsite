@@ -78,10 +78,14 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
     return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
   }, [techMounted]);
 
-  // also re-ignites the neon after it was unmounted (scrolled past) and the user scrolls back up
+  // Ignites the neon when the intro is done, and again after it was unmounted (scrolled past) and the user
+  // scrolls back up (a fresh NeonReveal always starts "off"). Uses start(), not replay(): replay() on a tube
+  // that is already running plays the "cut" animation, which starts at full brightness = a brief flash
+  // followed by a second reveal. That is what happened when this effect ran twice on a page switch
+  // (start is already true on mount, and React StrictMode runs mount effects twice in dev).
   useEffect(() => {
     if (start && !done) {
-      neonRef.current?.replay();
+      neonRef.current?.start();
     }
   }, [start, done]);
 

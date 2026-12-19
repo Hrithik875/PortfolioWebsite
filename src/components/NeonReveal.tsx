@@ -91,6 +91,9 @@ export const NEON_SETTINGS: Partial<NeonRevealProps> = {};
 
 export interface NeonRevealHandle {
   replay: () => void;
+  /** Ignite the reveal only if the tube is still off. Idempotent: calling it while a reveal is already
+   *  running (or finished) does nothing, so it can never trigger the "cut" flash that replay() does. */
+  start: () => void;
   /** Silently return to the dark "off" state (no cut animation, no lit frame). */
   reset: () => void;
 }
@@ -671,7 +674,11 @@ export const NeonReveal = forwardRef<NeonRevealHandle, NeonRevealProps>(function
     draw(0); // paint one dark frame so nothing lit is left in the buffer
   };
 
-  useImperativeHandle(ref, () => ({ replay: () => cutThenPlay(), reset: () => resetToOff() }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useImperativeHandle(ref, () => ({
+    replay: () => cutThenPlay(),
+    reset: () => resetToOff(),
+    start: () => { if (S.current.phase === "off") play(); },
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── WebGL setup (also used to recover from context loss) ── */
   const releaseGL = () => {
