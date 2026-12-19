@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import RollText from "@/components/RollText";
 import ScrambleText from "./ScrambleText";
 import { coverImageVars, previewYear, type GalleryBlock, type Project } from "./Projects";
 
@@ -1349,7 +1350,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
         <Label color={pal.mute} run={infoRun} delay={420}>LINKS</Label>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
           {project.links.length ? project.links.map((link) => link.href ? (
-            <a key={link.label} href={link.href} target="_blank" rel="noreferrer" style={{ color: pal.fg, textDecoration: "underline", textUnderlineOffset: 3, fontSize: 12 }}><ScrambleText text={`${link.label} ↗`} run={infoRun} delay={500} duration={420} /></a>
+            <a key={link.label} href={link.href} target="_blank" rel="noreferrer" style={{ color: pal.fg, textDecoration: "none", fontSize: 12 }}><RollText>{link.label}</RollText> <span aria-hidden="true">↗</span></a>
           ) : (
             <span key={link.label} style={{ color: pal.mute, fontSize: 12 }}><ScrambleText text={link.label} run={infoRun} delay={500} duration={420} /></span>
           )) : <span style={{ fontSize: 12, color: pal.mute }}>No public links</span>}
