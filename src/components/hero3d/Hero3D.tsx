@@ -17,6 +17,10 @@ ScrollTrigger.config({ ignoreMobileResize: true });
 const LINE_1 = 'hey there!';
 const LINE_2 = 'I’m Hrithik M';
 
+const INFO_LEFT = { label: 'Currently', main: 'AIML Student' };
+const INFO_RIGHT = { label: 'Upcoming', main: 'Intern @ HPE' };
+const SCROLL_HINT = 'Scroll down';
+
 const SCROLL_SCREENS = 3.5; // how long the hero stays pinned (also see Hero3DLoader)
 const range = (p: number, a: number, b: number) => gsap.utils.clamp(0, 1, (p - a) / (b - a));
 const ease = (t: number) => t * t * (3 - 2 * t);
@@ -31,6 +35,7 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
   const neonRef = useRef<NeonRevealHandle>(null);
   const layer = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLDivElement>(null);
+  const hint = useRef<HTMLDivElement>(null);
   const bg = useRef('rgb(0, 0, 0)');
   const progress = useRef(0);
   const [arrived, setArrived] = useState(false);
@@ -235,6 +240,12 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
     const render = (p: number) => {
       if (!layer.current || !cover.current || !pin.current) return;
       progress.current = p;
+      // the scroll hint only makes sense at the very top: fade it out as soon as the user starts scrolling
+      if (hint.current) {
+        const o = 1 - range(p, 0, 0.05);
+        hint.current.style.opacity = String(o);
+        hint.current.style.visibility = o === 0 ? 'hidden' : 'visible';
+      }
       // Once the hero is fully faded out, its WebGL canvas + neon are UNMOUNTED (not just paused), so the GPU
       // memory is really freed. Hysteresis stops them from being created/destroyed over and over at the edge.
       const doneAt = window.innerWidth <= 1023 ? 0.945 : 0.995;
@@ -354,6 +365,16 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
               )}
             </div>
           </h1>
+          <div className={`${s.info} ${techReady ? s.infoShow : ''}`}>
+            <div className={`${s.infoCol} ${s.infoLeft}`}>
+              <span className={s.infoLabel}>{INFO_LEFT.label}</span>
+              <span className={s.infoMain}>{INFO_LEFT.main}</span>
+            </div>
+            <div className={`${s.infoCol} ${s.infoRight}`}>
+              <span className={s.infoLabel}>{INFO_RIGHT.label}</span>
+              <span className={s.infoMain}>{INFO_RIGHT.main}</span>
+            </div>
+          </div>
         </div>
         <div className={s.stage} data-hero-stage>
           {!done && (
@@ -372,6 +393,9 @@ export default function Hero3D({ start = true }: { start?: boolean }) {
             </Suspense>
           </SafeCanvas>
           )}
+        </div>
+        <div ref={hint} className={s.scrollHint} aria-hidden="true">
+          <span className={`${s.scrollText} ${techReady ? s.scrollShow : ''}`}>{SCROLL_HINT}</span>
         </div>
         <div ref={cover} className={s.cover} />
       </div>

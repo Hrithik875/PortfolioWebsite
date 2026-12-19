@@ -430,10 +430,14 @@ export default function Avatar({ start, progress, onArrive, layer, bg, onMissCli
 
     if (layer.current && !outro) {
       if (W < H) {
+        // portrait: centre the whole stack (title + Currently/Upcoming) between the navbar and the top of the hair
         const hairTopPx = (1 - (rig.base.h + 0.35 * rig.unit - rig.bottom) / (2 * dist * tan)) * H;
         const navPx = Math.max(64, H * 0.085);
-        const titleH = (layer.current.firstElementChild as HTMLElement | null)?.offsetHeight ?? 48;
-        const topPx = Math.round(Math.max(navPx, navPx + (hairTopPx - navPx - titleH) * 0.5));
+        const kids = layer.current.children;
+        const titleH = (kids[0] as HTMLElement | undefined)?.offsetHeight ?? 48;
+        const infoH = (kids[1] as HTMLElement | undefined)?.offsetHeight ?? 0;
+        const stackH = titleH + H * 0.02 + infoH; // 2% = the gap .info leaves under the title (2svh in the CSS)
+        const topPx = Math.round(navPx + Math.max(0, (hairTopPx - navPx - stackH) / 2));
         const val = `${topPx}px`;
         if (layer.current.style.getPropertyValue('--title-top') !== val) {
           layer.current.style.setProperty('--title-top', val);
