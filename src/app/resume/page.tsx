@@ -423,6 +423,11 @@ const INTRO_DELAY = 0.3; // s
 const INTRO_DURATION = 0.85; // s per row
 const INTRO_STAGGER = 0.1; // s between rows (0.07 when there are more than 4 rows)
 
+/** Paper entrance: waits for the headline, then rises into its resting "peek" position. */
+const PAPER_RISE_DURATION = 1.1; // s
+const PAPER_RISE_EXTRA_VH = 0.05; // start this far (in viewport heights) below the peek, so it is fully hidden
+const PAPER_RISE_FAILSAFE_MS = 8000; // rise + unlock scroll anyway if the headline never reports done
+
 /** Paper look. */
 const BOW_PER_RAD_S = 0.04;
 const BOW_MAX = 0.07;
@@ -1525,6 +1530,46 @@ async function build(
   let hlAnimating = animate;
   let introStart = -1;
 
+  /* ── paper entrance: hidden below the screen until the headline has finished ── */
+  let introDoneLocal = !animate;
+  let forceRise = false;
+  let riseState: "wait" | "rising" | "done" = animate ? "wait" : "done";
+  let riseStart = -1;
+  const riseFrom = peek + PAPER_RISE_EXTRA_VH * vh; // px below its rest position while hidden
+  let riseOffset = animate ? riseFrom : 0;
+
+  /* scroll is locked while the headline + paper entrance play, so nobody scrolls into an empty screen */
+  let locked = false;
+  const stopEvent = (e: Event) => e.preventDefault();
+  const stopKeys = (e: KeyboardEvent) => {
+    if ([" ", "ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(e.key)) {
+      e.preventDefault();
+    }
+  };
+  const lock = () => {
+    if (locked) return;
+    locked = true;
+    lenis?.stop();
+    window.addEventListener("wheel", stopEvent, { passive: false });
+    window.addEventListener("touchmove", stopEvent, { passive: false });
+    window.addEventListener("keydown", stopKeys);
+  };
+  const unlock = () => {
+    if (!locked) return;
+    locked = false;
+    lenis?.start();
+    window.removeEventListener("wheel", stopEvent);
+    window.removeEventListener("touchmove", stopEvent);
+    window.removeEventListener("keydown", stopKeys);
+  };
+  let riseFailsafe = 0;
+  if (animate) {
+    lock();
+    riseFailsafe = window.setTimeout(() => {
+      forceRise = true;
+    }, PAPER_RISE_FAILSAFE_MS);
+  }
+
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     const dt = clamp((now - last) / 1000, 1 / 240, 0.05);
@@ -1540,7 +1585,25 @@ async function build(
         hlAnimating = false;
         hlUniforms.uAnim.value = 0;
         hlDirty = true;
+        introDoneLocal = true;
         onIntroDone();
+      }
+    }
+
+    /* paper entrance clock: starts once the headline has finished, then rises with an ease-out */
+    if (riseState === "wait" && (introDoneLocal || forceRise)) {
+      riseState = "rising";
+      riseStart = now;
+      window.clearTimeout(riseFailsafe);
+    }
+    if (riseState === "rising") {
+      const x = clamp((now - riseStart) / 1000 / PAPER_RISE_DURATION, 0, 1);
+      riseOffset = riseFrom * Math.pow(1 - x, 3); // power3.out
+      dirty = true;
+      if (x >= 1) {
+        riseOffset = 0;
+        riseState = "done";
+        unlock();
       }
     }
 
@@ -1656,7 +1719,7 @@ async function build(
       const zLift = compact
         ? (C_Z_LIFT_PER_P * P * (0.7 * Math.abs(a1) + 0.3 * Math.abs(a2))) / Math.PI
         : 0;
-      paper.position.set(0, vh / 2 - (paperTopAt(s) + H / 2), zLift);
+      paper.position.set(0, vh / 2 - (paperTopAt(s) + riseOffset + H / 2), zLift);
       renderer.render(scene, camera);
       dirty = false;
 
@@ -1678,6 +1741,8 @@ async function build(
     window.removeEventListener("touchmove", onTouch);
     window.removeEventListener("touchend", onTouch);
     window.removeEventListener("touchcancel", onLeave);
+    window.clearTimeout(riseFailsafe);
+    unlock();
     lenis?.destroy();
     disposables.forEach((d) => d.dispose());
     renderer.dispose();
