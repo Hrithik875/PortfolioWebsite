@@ -17,14 +17,12 @@
  */
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import * as THREE from "three";
-import { ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { EXPERIENCE_ITEMS } from "@/data/portfolio-data";
-import RollText from "@/components/RollText";
 import { getFontFamily, whenFontsReady } from "@/lib/fonts-ready";
 
 if (typeof window !== "undefined") {
@@ -46,12 +44,11 @@ const RISE_FAILSAFE_MS = 8000; // rise + unlock scroll anyway if the headline ne
 
 /** Placeholder "image" tiles — swap for real <img> later */
 const TILE_SETS: string[][] = [
-  ["#d9f94f", "#b89472", "#f2e75a", "#7a1d1d"],
-  ["#f4efe8", "#1b1b1f", "#3b2a22", "#f7c9a0"],
-  ["#10131a", "#9aa5b8", "#c43b3b", "#e9e4dc"],
-  ["#f5f3ee", "#3a2a20", "#a68a6d", "#d5c4ae"],
+  ["#d9f94f", "#b89472"],
+  ["#f4efe8", "#1b1b1f"],
+  ["#10131a", "#9aa5b8"],
+  ["#f5f3ee", "#3a2a20"],
 ];
-
 /* ───────────────────────────── Headline tunables ───────────────────────────── */
 
 const HEADLINE_ROWS: string[][] = [["BEYOND"], ["THE", "THINGS"], ["I", "BUILD"]];
@@ -918,9 +915,6 @@ export default function ExperiencePage() {
                         <span className="text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full bg-white/15 text-white">
                           {item.type}
                         </span>
-                        <span className="text-[11px] sm:text-xs text-white/60">
-                          Lens: {item.lens}
-                        </span>
                         <span className="text-[11px] sm:text-xs font-mono font-bold text-white/80">
                           {item.timeframe}
                         </span>
@@ -934,15 +928,15 @@ export default function ExperiencePage() {
                       {item.engagement}
                     </h2>
                     <p className="mt-2 text-sm sm:text-base font-semibold text-white/85">
-                      {item.role}
+                      {item.subheading}
                     </p>
-                    <p className="mt-3 text-[clamp(0.78rem,1.05vw,1rem)] leading-relaxed font-normal text-white/70 max-w-xl line-clamp-3 sm:line-clamp-4 lg:line-clamp-5">
+                    <p className="mt-3 text-[clamp(0.78rem,1.05vw,1rem)] leading-relaxed font-normal text-white/70 line-clamp-3 sm:line-clamp-4 lg:line-clamp-5">
                       {item.description}
                     </p>
                   </div>
 
                   {/* Bottom: highlights + link | image tiles (bleed off the right edge) */}
-                  <div className="grid min-h-0 items-end gap-4 lg:grid-cols-[1fr_1.1fr] lg:gap-8">
+                  <div className="grid min-h-0 items-end gap-4 lg:grid-cols-[1fr_auto] lg:gap-8">
                     <div className="space-y-3">
                       <div className="space-y-1.5">
                         {item.highlights.slice(0, 3).map((h, i) => (
@@ -955,23 +949,11 @@ export default function ExperiencePage() {
                           </div>
                         ))}
                       </div>
-
-                      {item.link && (
-                        <Link
-                          href={item.link}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-[11px] sm:text-xs font-bold text-black"
-                        >
-                          <span>
-                            <RollText>View case study</RollText>
-                          </span>
-                          <ArrowUpRight size={14} />
-                        </Link>
-                      )}
                     </div>
 
                     <div
                       aria-hidden="true"
-                      className="flex gap-3 h-[clamp(6rem,20svh,12rem)] -mr-5 sm:-mr-7 lg:-mr-10"
+                      className="flex gap-3 h-[clamp(6rem,20svh,12rem)] -mr-5 sm:-mr-7 lg:mr-0"
                     >
                       {tiles.map((c, t) => (
                         <div

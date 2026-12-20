@@ -81,17 +81,14 @@ export interface StartHerePath {
 }
 
 export interface ExperienceItem {
-  id: string;
+  id: number;
   engagement: string;
-  role: string;
+  subheading: string;
   timeframe: string;
-  type: "Program" | "Internship" | "Research Engagement" | "Appointment";
-  lens: Lens;
+  type: "Project" | "Internship" | "Research" | "Leadership";
   description: string;
   highlights: string[];
   evidenceNote?: string;
-  status: EvidenceStatus;
-  link?: string;
 }
 
 export interface LeadershipItem {
