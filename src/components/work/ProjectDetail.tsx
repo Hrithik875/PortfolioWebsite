@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import RollText from "@/components/RollText";
 import ScrambleText from "./ScrambleText";
+import LiquidLightbox from "./LiquidLightbox";
 import { coverImageVars, previewYear, type GalleryBlock, type Project } from "./Projects";
 
 /**
@@ -38,7 +39,7 @@ const MOVE = "cubic-bezier(.76,0,.24,1)";
 const FADE = "cubic-bezier(.45,.05,.25,1)"; // soft ease-in-out for the detail <-> clock cross-fade (entry)
 const FADE_OUT = "cubic-bezier(.37,0,.63,1)"; // sine ease-in-out: the gentlest curve, used for the exit
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-const wrapIdx = (x: number, n: number) => ((((x + n / 2) % n) + n) % n) - n / 2;
+
 
 /** live numbers shared by WorkSection so the hero matches the cover pixel for pixel */
 export type CoverGeo = { shade: number; zoom: number; rest: number };
@@ -81,12 +82,12 @@ function detectDark(clock: Element | null) {
 function Palette(project: Project, dark: boolean) {
   return dark
     ? {
-        bg: project.tintDark ?? `color-mix(in srgb, ${project.tint} 11%, #0a0a0a)`,
-        fg: "#f4ece6",
-        mute: "rgba(244,236,230,.5)",
-        line: "rgba(244,236,230,.16)",
-        sheetLine: "rgba(244,236,230,.14)",
-      }
+      bg: project.tintDark ?? `color-mix(in srgb, ${project.tint} 11%, #0a0a0a)`,
+      fg: "#f4ece6",
+      mute: "rgba(244,236,230,.5)",
+      line: "rgba(244,236,230,.16)",
+      sheetLine: "rgba(244,236,230,.14)",
+    }
     : { bg: project.tint, fg: "#0b0b0b", mute: "rgba(0,0,0,.45)", line: "rgba(0,0,0,.14)", sheetLine: "rgba(0,0,0,.12)" };
 }
 
@@ -233,7 +234,7 @@ function GalleryVideo({ b, style, active, playing }: { b: GalleryBlock; style: R
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    if (shouldPlay) v.play().catch(() => {});
+    if (shouldPlay) v.play().catch(() => { });
     else v.pause();
   }, [shouldPlay]);
   return (
@@ -374,7 +375,7 @@ type Item = { i: number; b: GalleryBlock };
  */
 function buildRows(blocks: GalleryBlock[], pair: boolean): Item[][] {
   const rows: Item[][] = [];
-  for (let k = 0; k < blocks.length; ) {
+  for (let k = 0; k < blocks.length;) {
     const a = { i: k, b: blocks[k] };
     const n = blocks[k + 1];
     if (pair && n && a.b.ratio < 1.15 && n.ratio < 1.15) {
@@ -653,375 +654,8 @@ const mobileBtn: React.CSSProperties = {
 
 /* ───────────────────────── lightbox ───────────────────────── */
 
+/** the stage the lightbox fills (see LiquidLightbox.tsx) */
 type Box = { l: number; t: number; w: number; h: number };
-
-const lbBtn: React.CSSProperties = {
-  background: "none",
-  border: 0,
-  padding: "8px 0",
-  color: "#fff",
-  fontFamily: MONO,
-  fontSize: 12,
-  letterSpacing: "0.06em",
-  textTransform: "uppercase",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
-
-/**
- * Full stage (clock half + work half on desktop, the whole screen on phones).
- * All pictures sit side by side on an invisible strip; changing picture slides the strip (smooth), a swipe drags it.
- */
-function Lightbox({
-  blocks,
-  startIndex,
-  isDesktop,
-  getBox,
-  getSource,
-  onClose,
-}: {
-  blocks: GalleryBlock[];
-  startIndex: number;
-  isDesktop: boolean;
-  getBox: () => Box;
-  getSource: (i: number) => HTMLElement | null;
-  onClose: () => void;
-}) {
-  const N = blocks.length;
-  const [box, setBox] = useState<Box>(getBox);
-  const [cur, setCur] = useState(startIndex);
-  const [barOn, setBarOn] = useState(false);
-
-  const backRef = useRef<HTMLDivElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const slideEls = useRef<(HTMLDivElement | null)[]>([]);
-  const flipEls = useRef<(HTMLDivElement | null)[]>([]);
-  const curRef = useRef(startIndex);
-  const posRef = useRef(startIndex); // the strip position in pictures (fractional while moving / dragging)
-  const tweenTo = useRef(startIndex); // integer picture the strip is heading to
-  const tweenRaf = useRef(0);
-  const dragBase = useRef(startIndex);
-  const closing = useRef(false);
-  const closed = useRef(false);
-  const lastNav = useRef(0);
-  const boxRef = useRef(box);
-  boxRef.current = box;
-
-  /* geometry of the picture stage */
-  const padT = isDesktop ? 48 : 64;
-  const padB = isDesktop ? 112 : 104;
-  const padX = isDesktop ? Math.max(40, box.w * 0.08) : 14;
-  const maxW = Math.max(60, box.w - padX * 2);
-  const maxH = Math.max(60, box.h - padT - padB);
-  const fit = (b: GalleryBlock) => {
-    const w = Math.min(maxW, maxH * b.ratio);
-    return { w, h: w / b.ratio };
-  };
-
-  /**
-   * ONE number (`posRef`) positions every picture: picture i sits at wrap(i − pos) × stageWidth.
-   * The wrap-around happens at ±N/2 pictures, i.e. always far outside the stage, so a picture can never be seen
-   * jumping or flying across (the old per-picture CSS transitions swept the wrapping picture through the middle,
-   * and went the wrong way with two pictures). Written straight to the DOM, so dragging and tweening are the same code.
-   */
-  const render = useCallback(() => {
-    const bw = boxRef.current.w;
-    const pos = posRef.current;
-    for (let i = 0; i < N; i++) {
-      const el = slideEls.current[i];
-      if (!el) continue;
-      const off = wrapIdx(i - pos, N);
-      el.style.transition = "none";
-      el.style.transform = `translate3d(${off * bw}px,0,0)`;
-      el.style.visibility = Math.abs(off) < 1.02 ? "visible" : "hidden";
-    }
-    const c = ((Math.round(pos) % N) + N) % N;
-    if (c !== curRef.current) {
-      curRef.current = c;
-      setCur(c);
-    }
-  }, [N]);
-
-  /** ease the strip to `to` (ease-out, so it also feels right when a new swipe interrupts a running one) */
-  const animateTo = useCallback(
-    (to: number, dur = 620) => {
-      cancelAnimationFrame(tweenRaf.current);
-      const from = posRef.current;
-      if (Math.abs(to - from) < 0.0005) {
-        posRef.current = to;
-        render();
-        return;
-      }
-      const t0 = performance.now();
-      const step = (now: number) => {
-        const k = Math.min(1, (now - t0) / dur);
-        posRef.current = from + (to - from) * (1 - Math.pow(1 - k, 4));
-        render();
-        if (k < 1) tweenRaf.current = requestAnimationFrame(step);
-      };
-      tweenRaf.current = requestAnimationFrame(step);
-    },
-    [render],
-  );
-
-  useEffect(() => () => cancelAnimationFrame(tweenRaf.current), []);
-
-  const finishClose = useCallback(() => {
-    if (closed.current) return;
-    closed.current = true;
-    onClose();
-  }, [onClose]);
-
-  const close = useCallback(() => {
-    if (closing.current) return;
-    closing.current = true;
-    setBarOn(false);
-    cancelAnimationFrame(tweenRaf.current);
-    posRef.current = tweenTo.current; // settle the strip so the picture we close onto sits exactly in place
-    render();
-    const i = ((tweenTo.current % N) + N) % N;
-    const src = getSource(i);
-    const flip = flipEls.current[i];
-    const slide = slideEls.current[i];
-    const dur = 700;
-    backRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur * 0.85, delay: dur * 0.2, easing: SMOOTH, fill: "forwards" });
-    if (src && flip && slide) {
-      // the gallery may have been left far from the picture we are closing onto → bring it into view first
-      const sc = src.closest<HTMLElement>("[data-scroller]");
-      if (sc) {
-        const sr = sc.getBoundingClientRect();
-        const r0 = src.getBoundingClientRect();
-        if (r0.bottom < sr.top + 40 || r0.top > sr.bottom - 40) sc.scrollTop += r0.top + r0.height / 2 - (sr.top + sr.height / 2);
-      }
-      const a = src.getBoundingClientRect();
-      const b = slide.getBoundingClientRect();
-      const dx = a.left + a.width / 2 - (b.left + b.width / 2);
-      const dy = a.top + a.height / 2 - (b.top + b.height / 2);
-      const s = a.width / Math.max(1, b.width);
-      const anim = flip.animate([{ transform: "translate3d(0,0,0) scale(1)" }, { transform: `translate3d(${dx}px,${dy}px,0) scale(${s})` }], {
-        duration: dur,
-        easing: MOVE,
-        fill: "forwards",
-      });
-      anim.onfinish = finishClose;
-    }
-    window.setTimeout(finishClose, dur + 260);
-  }, [getSource, finishClose, render, N]);
-
-  const go = useCallback(
-    (dir: number, force = false) => {
-      if (closing.current || N < 2) return;
-      const now = performance.now();
-      if (!force && now - lastNav.current < 140) return;
-      lastNav.current = now;
-      tweenTo.current += dir; // chain from where the strip is already heading
-      animateTo(tweenTo.current);
-    },
-    [N, animateTo],
-  );
-
-  /* mount: put every picture in place, then grow the clicked one from where it sits in the gallery */
-  useLayoutEffect(() => {
-    posRef.current = startIndex;
-    tweenTo.current = startIndex;
-    render();
-    const src = getSource(startIndex);
-    const flip = flipEls.current[startIndex];
-    const slide = slideEls.current[startIndex];
-    if (src && flip && slide) {
-      const a = src.getBoundingClientRect();
-      const b = slide.getBoundingClientRect();
-      const dx = a.left + a.width / 2 - (b.left + b.width / 2);
-      const dy = a.top + a.height / 2 - (b.top + b.height / 2);
-      const s = a.width / Math.max(1, b.width);
-      const anim = flip.animate([{ transform: `translate3d(${dx}px,${dy}px,0) scale(${s})` }, { transform: "translate3d(0,0,0) scale(1)" }], {
-        duration: 820,
-        easing: MOVE,
-        fill: "both",
-      });
-      anim.onfinish = () => anim.cancel();
-    }
-    backRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600, easing: SMOOTH, fill: "forwards" });
-    const t = window.setTimeout(() => setBarOn(true), 420);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  /* stage resized → re-measure and re-place without animation */
-  useEffect(() => {
-    const onResize = () => setBox(getBox());
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [getBox]);
-  useLayoutEffect(() => {
-    render();
-  }, [box.w, box.h, render]);
-
-  /* keyboard (Esc closes ONLY the lightbox) + wheel */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopImmediatePropagation();
-        close();
-      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") go(1);
-      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") go(-1);
-    };
-    window.addEventListener("keydown", onKey, true);
-
-    const el = rootRef.current;
-    let lastEvt = 0;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const now = performance.now();
-      const fresh = now - lastEvt > 140; // one gesture = one picture, however long the trackpad keeps gliding
-      lastEvt = now;
-      const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (!fresh || Math.abs(d) < 4) return;
-      go(d > 0 ? 1 : -1);
-    };
-    el?.addEventListener("wheel", onWheel, { passive: false });
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      el?.removeEventListener("wheel", onWheel);
-    };
-  }, [close, go]);
-
-  /* swipe: left / right changes picture, down closes */
-  const sw = useRef({ id: -1, x0: 0, y0: 0, t0: 0, dx: 0, dy: 0, axis: "" as "" | "x" | "y" });
-  const onDown = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse" || closing.current) return;
-    if ((e.target as HTMLElement).closest("[data-lb-ui]")) return;
-    sw.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), dx: 0, dy: 0, axis: "" };
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    cancelAnimationFrame(tweenRaf.current); // grab the strip wherever it is – the finger takes over from here
-    dragBase.current = posRef.current;
-  };
-  const onMove = (e: React.PointerEvent) => {
-    const s = sw.current;
-    if (s.id !== e.pointerId) return;
-    s.dx = e.clientX - s.x0;
-    s.dy = e.clientY - s.y0;
-    if (!s.axis && Math.max(Math.abs(s.dx), Math.abs(s.dy)) > 8) s.axis = Math.abs(s.dx) > Math.abs(s.dy) ? "x" : "y";
-    if (s.axis === "x") {
-      posRef.current = dragBase.current - s.dx / Math.max(1, boxRef.current.w);
-      render();
-    }
-  };
-  const onUp = (e: React.PointerEvent) => {
-    const s = sw.current;
-    if (s.id !== e.pointerId) return;
-    s.id = -1;
-    const v = s.dx / Math.max(1, performance.now() - s.t0);
-    if (s.axis === "x") {
-      const flick = Math.abs(s.dx) > 60 || Math.abs(v) > 0.45;
-      if (flick && N > 1) tweenTo.current += s.dx < 0 ? 1 : -1;
-      lastNav.current = performance.now();
-      animateTo(tweenTo.current);
-    } else {
-      animateTo(tweenTo.current); // a tap / vertical move: carry on to where the strip was heading
-      if (s.axis === "y" && s.dy > 110) close();
-    }
-  };
-
-  return createPortal(
-    <div
-      ref={rootRef}
-      data-work-portal
-      data-lightbox
-      className="fixed z-[55] overflow-hidden select-none"
-      style={{
-        left: box.l,
-        top: box.t,
-        width: box.w,
-        height: box.h,
-        borderRadius: isDesktop ? 16 : 0,
-        touchAction: "none",
-      }}
-      onPointerDown={onDown}
-      onPointerMove={onMove}
-      onPointerUp={onUp}
-      onPointerCancel={onUp}
-    >
-      <style>{`@keyframes lb-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(6px)}}.lb-nudge{animation:lb-nudge 1.6s ${SMOOTH} infinite}`}</style>
-      <div ref={backRef} style={{ position: "absolute", inset: 0, background: "#050505", opacity: 0 }} />
-
-      {blocks.map((b, i) => {
-        const f = fit(b);
-        return (
-          <div
-            key={i}
-            ref={(el) => {
-              slideEls.current[i] = el;
-            }}
-            style={{ position: "absolute", left: (box.w - f.w) / 2, top: padT + (maxH - f.h) / 2, width: f.w, height: f.h, willChange: "transform" }}
-          >
-            <div
-              ref={(el) => {
-                flipEls.current[i] = el;
-              }}
-              style={{ width: "100%", height: "100%", borderRadius: RADIUS, overflow: "hidden", willChange: "transform" }}
-            >
-              <GalleryMedia b={b} active={Math.abs(wrapIdx(i - cur, N)) <= 1} playing={i === cur} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
-            </div>
-          </div>
-        );
-      })}
-
-      {/* bottom bar — desktop: counter · PREV ■ NEXT · CLOSE   |   mobile: counter · CLOSE (swipe to browse) */}
-      <div
-        data-lb-ui
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: isDesktop ? 38 : "max(26px, env(safe-area-inset-bottom))",
-          display: "grid",
-          gridTemplateColumns: "1fr auto 1fr",
-          alignItems: "center",
-          padding: isDesktop ? "0 max(32px, 9%)" : "0 22px",
-          opacity: barOn ? 1 : 0,
-          transition: `opacity ${barOn ? 450 : 200}ms ${SMOOTH}`,
-          pointerEvents: barOn ? "auto" : "none",
-          fontFamily: MONO,
-          fontSize: 12,
-          letterSpacing: "0.06em",
-        }}
-      >
-        <span style={{ justifySelf: "start" }}>
-          <span style={{ color: "#fff" }}>{cur + 1}</span>
-          <span style={{ color: "rgba(255,255,255,.4)" }}>/{N}</span>
-        </span>
-
-        {isDesktop && (
-          <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <button type="button" data-cursor="" onClick={() => go(-1)} style={lbBtn}>
-              Prev
-            </button>
-            <span style={{ width: 5, height: 5, background: "rgba(255,255,255,.4)" }} />
-            <button type="button" data-cursor="" onClick={() => go(1)} style={lbBtn}>
-              Next
-            </button>
-          </span>
-        )}
-
-        {!isDesktop && (
-          <span aria-hidden style={{ display: "flex", alignItems: "center", gap: 8, color: "rgba(255,255,255,.6)", visibility: N > 1 ? "visible" : "hidden" }}>
-            SWIPE
-            <span className="lb-nudge" style={{ display: "inline-block" }}>
-              →
-            </span>
-          </span>
-        )}
-
-        <button type="button" data-cursor="" onClick={close} style={{ ...lbBtn, justifySelf: "end" }}>
-          Close
-        </button>
-      </div>
-    </div>,
-    document.body,
-  );
-}
 
 /* ───────────────────────── main ───────────────────────── */
 
@@ -1363,52 +997,52 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
   const leftPanel =
     isDesktop && typeof document !== "undefined"
       ? createPortal(
+        <div
+          data-work-portal
+          data-detail-viewport
+          ref={infoPanelRef}
+          className="fixed z-[44] overflow-hidden"
+          style={{
+            ...(panel
+              ? { left: panel.l, top: panel.t, width: panel.w, height: panel.h, borderRadius: panel.r }
+              : { left: 0, top: 0, bottom: 0, width: leftWidth, borderRadius: 16 }),
+            backgroundColor: pal.bg,
+            color: pal.fg,
+            // (no clip-path here: the border-radius already rounds the corners, and a clip-path forces a mask
+            //  layer that makes the opacity fade stutter over the live clock)
+            opacity: shown ? 1 : 0,
+            willChange: "opacity",
+            // entry: a beat after the picture starts easing.  exit: the TEXT goes first (see below), then the empty panel
+            // dissolves slowly on a sine curve, revealing the clock.
+            transition: shown
+              ? `opacity 1100ms ${FADE} 120ms, background-color 900ms ${FADE}, color 900ms ${FADE}`
+              : `opacity 1000ms ${FADE_OUT} 200ms, background-color 900ms ${FADE}, color 900ms ${FADE}`,
+            pointerEvents: shown ? "auto" : "none",
+            overflowY: "auto",
+            padding: "120px clamp(24px, 3.4vw, 52px) 32px",
+            boxSizing: "border-box",
+          }}
+        >
+          <h1
+            className="m-0 mb-8 font-semibold"
+            style={{ fontSize: "clamp(38px,3.5vw,66px)", lineHeight: 0.98, letterSpacing: "-0.045em" }}
+          >
+            <Rise show={textShown} delay={leaving ? 0 : 420}>
+              <ScrambleText text={project.title} run={textShown || closing} delay={leaving ? 0 : 420} duration={700} />
+            </Rise>
+          </h1>
           <div
-            data-work-portal
-            data-detail-viewport
-            ref={infoPanelRef}
-            className="fixed z-[44] overflow-hidden"
             style={{
-              ...(panel
-                ? { left: panel.l, top: panel.t, width: panel.w, height: panel.h, borderRadius: panel.r }
-                : { left: 0, top: 0, bottom: 0, width: leftWidth, borderRadius: 16 }),
-              backgroundColor: pal.bg,
-              color: pal.fg,
-              // (no clip-path here: the border-radius already rounds the corners, and a clip-path forces a mask
-              //  layer that makes the opacity fade stutter over the live clock)
-              opacity: shown ? 1 : 0,
+              opacity: textShown ? 1 : 0,
               willChange: "opacity",
-              // entry: a beat after the picture starts easing.  exit: the TEXT goes first (see below), then the empty panel
-              // dissolves slowly on a sine curve, revealing the clock.
-              transition: shown
-                ? `opacity 1100ms ${FADE} 120ms, background-color 900ms ${FADE}, color 900ms ${FADE}`
-                : `opacity 1000ms ${FADE_OUT} 200ms, background-color 900ms ${FADE}, color 900ms ${FADE}`,
-              pointerEvents: shown ? "auto" : "none",
-              overflowY: "auto",
-              padding: "120px clamp(24px, 3.4vw, 52px) 32px",
-              boxSizing: "border-box",
+              transition: `opacity ${textShown ? 800 : 550}ms ${textShown ? FADE : SMOOTH} ${textShown ? 380 : 0}ms`,
             }}
           >
-            <h1
-              className="m-0 mb-8 font-semibold"
-              style={{ fontSize: "clamp(38px,3.5vw,66px)", lineHeight: 0.98, letterSpacing: "-0.045em" }}
-            >
-              <Rise show={textShown} delay={leaving ? 0 : 420}>
-                <ScrambleText text={project.title} run={textShown || closing} delay={leaving ? 0 : 420} duration={700} />
-              </Rise>
-            </h1>
-            <div
-              style={{
-                opacity: textShown ? 1 : 0,
-                willChange: "opacity",
-                transition: `opacity ${textShown ? 800 : 550}ms ${textShown ? FADE : SMOOTH} ${textShown ? 380 : 0}ms`,
-              }}
-            >
-              {infoContent}
-            </div>
-          </div>,
-          document.body,
-        )
+            {infoContent}
+          </div>
+        </div>,
+        document.body,
+      )
       : null;
 
   const blocks = useMeasuredGallery(project.gallery, project.id);
@@ -1619,7 +1253,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
       </div>
 
       {lb !== null && typeof document !== "undefined" && (
-        <Lightbox blocks={blocks} startIndex={lb} isDesktop={isDesktop} getBox={getBox} getSource={getSource} onClose={closeLightbox} />
+        <LiquidLightbox blocks={blocks} startIndex={lb} isDesktop={isDesktop} getBox={getBox} getSource={getSource} onClose={closeLightbox} />
       )}
     </>
   );
