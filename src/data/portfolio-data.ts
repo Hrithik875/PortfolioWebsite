@@ -11,7 +11,7 @@ export const PROFILE = {
   name: "Hrithik",
   fullName: "Hrithik M",
   title: "Hrithik | AI/ML engineer",
-  headline: "I build AI systems you can inspect.",
+  headline: "I turn ideas into things that matter.",
   subhead:
     "I build intelligent systems you can inspect, ship them as complete products, investigate the hard problems behind them, and help technical communities grow.",
   identityLine:
@@ -20,9 +20,9 @@ export const PROFILE = {
     "Graduating 2026. Open to AI/ML engineering roles.",
   education:
     "B.E. in Artificial Intelligence and Machine Learning, BMSCE · CGPA 9.83 · Pre-University 97.33% † · HPE Certificate of Appreciation †",
-  email: "hrithik.ml.eng@gmail.com",
-  github: "https://github.com",
-  linkedin: "https://linkedin.com",
+  email: "mhrithik628@gmail.com",
+  github: "https://github.com/Hrithik875",
+  linkedin: "https://www.linkedin.com/in/hrithik-m-897581307/",
   currentFocus:
     "Right now I am working on getting the AI ERP Assistant running end to end without any cloud dependency.",
 };

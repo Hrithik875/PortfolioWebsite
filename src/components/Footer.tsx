@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useLayoutEffect, useRef } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
@@ -8,6 +9,7 @@ import { m, Variants, useScroll, useTransform } from "framer-motion";
 import { PROFILE } from "@/data/portfolio-data";
 import { useIntro } from "@/context/IntroContext";
 import RollText from "@/components/RollText";
+import { getLenis } from "@/components/LenisProvider";
 
 /**
  * Nohemi only. If your project exposes Nohemi through a different CSS
@@ -19,18 +21,11 @@ const NAV_LINKS = [
   // column 1
   { name: "Home", href: "/" },
   { name: "Work", href: "/work" },
-  { name: "Research", href: "/research" },
   { name: "Experience", href: "/experience" },
   // column 2
-  { name: "Leadership", href: "/leadership" },
   { name: "About", href: "/about" },
   { name: "Resume (PDF)", href: "/resume" },
   { name: "Contact", href: "/contact" },
-  // column 3
-  { name: "Build (AI/ML Systems)", href: "/work?lens=Build" },
-  { name: "Ship (Platforms & Web)", href: "/work?lens=Ship" },
-  { name: "Investigate (Research)", href: "/research" },
-  { name: "Lead (Community)", href: "/leadership" },
 ];
 
 const BRAND = "HRITHIK.";
@@ -87,73 +82,100 @@ function FooterContent() {
   });
   const bgY = useTransform(scrollYProgress, [0, 1], ["-12%", "0%"]);
 
-  /* fit the giant word edge-to-edge (like the reference) */
-  const fit = useCallback(() => {
+  /* fit the giant word edge-to-edge (like the reference).
+     The word is measured ONCE at a reference size; afterwards every resize
+     is plain arithmetic (no layout reads, no resize-observer feedback loop). */
+  const baseW = useRef(0);
+  const lastW = useRef(0);
+
+  const apply = useCallback(() => {
     const wrap = wrapRef.current;
     const word = wordRef.current;
-    if (!wrap || !word) return;
-    word.style.fontSize = "100px";
-    const w = word.getBoundingClientRect().width;
-    if (w > 0) word.style.fontSize = `${(100 * wrap.clientWidth) / w}px`;
+    if (!wrap || !word || !baseW.current) return;
+    const target = wrap.clientWidth;
+    if (!target || target === lastW.current) return;
+    lastW.current = target;
+    word.style.fontSize = `${(100 * target) / baseW.current}px`;
   }, []);
 
+  const measure = useCallback(() => {
+    const word = wordRef.current;
+    if (!word) return;
+    word.style.fontSize = "100px";
+    baseW.current = word.getBoundingClientRect().width;
+    lastW.current = 0;
+    apply();
+  }, [apply]);
+
   useLayoutEffect(() => {
-    fit();
-    const ro = new ResizeObserver(fit);
+    measure();
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) measure();
+    });
+    // only react to WIDTH changes (mobile URL-bar show/hide changes height only)
+    let prevW = wrapRef.current?.clientWidth ?? 0;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry.contentRect.width);
+      if (w === prevW) return;
+      prevW = w;
+      apply();
+    });
     if (wrapRef.current) ro.observe(wrapRef.current);
-    document.fonts?.ready.then(fit);
-    return () => ro.disconnect();
-  }, [fit]);
+    return () => {
+      cancelled = true;
+      ro.disconnect();
+    };
+  }, [measure, apply]);
 
   /* scroll to top – uses Lenis when present, native smooth otherwise */
   const scrollToTop = () => {
-    const lenis = (window as unknown as {
-      lenis?: { scrollTo: (t: number, o?: object) => void };
-    }).lenis;
-    if (lenis) lenis.scrollTo(0, { duration: 1.6 });
-    else window.scrollTo({ top: 0, behavior: "smooth" });
+    const lenis = getLenis();
+    if (lenis && typeof lenis.scrollTo === "function") {
+      lenis.scrollTo(0, { duration: 1.6 });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   return (
     <footer
       ref={footerRef}
       style={{ fontFamily: NOHEMI }}
-      className="relative z-[1] w-full overflow-hidden flex flex-col justify-between md:min-h-screen bg-[rgb(var(--about-rgb))] text-[color:var(--text-primary)]"
+      className="relative z-[1] w-full overflow-hidden flex flex-col justify-between md:h-[100svh] bg-[rgb(var(--about-rgb))] text-[color:var(--text-primary)]"
     >
       {/* Background image (desktop / mobile) with parallax */}
       <m.div
         aria-hidden
-        style={{ y: bgY }}
-        className="absolute inset-x-0 top-0 h-[115%] pointer-events-none"
+        style={{ y: bgY, willChange: "transform" }}
+        className="absolute inset-x-0 top-0 h-[115%] pointer-events-none transform-gpu"
       >
-        <div className="hidden md:block absolute inset-0 bg-[url('/images/footer_d.png')] bg-cover bg-center bg-no-repeat" />
-        <div className="md:hidden absolute inset-0 bg-[url('/images/footer_m.webp')] bg-cover bg-center bg-no-repeat" />
+        <Image
+          src="/images/footer_d.png"
+          alt=""
+          fill
+          sizes="100vw"
+          unoptimized
+          className="hidden md:block object-cover object-center"
+        />
+        <Image
+          src="/images/footer_m.webp"
+          alt=""
+          fill
+          sizes="100vw"
+          unoptimized
+          className="md:hidden object-cover object-center"
+        />
       </m.div>
 
       <div className="relative z-[1] flex flex-1 flex-col justify-between px-5 md:px-6 pt-8 md:pt-10">
-        {/* ===== Top: tagline + back to top ===== */}
-        <m.div
-          variants={stagger}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: false, amount: 0.15 }}
-          className="flex items-start justify-between gap-6"
-        >
-          <h2 className="uppercase font-semibold leading-[0.95] tracking-[-0.02em] text-[clamp(30px,3.6vw,56px)]">
-            <span className="block overflow-hidden">
-              <m.span variants={lineReveal} className="block">
-                I build AI systems
-              </m.span>
-            </span>
-            <span className="block overflow-hidden">
-              <m.span variants={lineReveal} className="block opacity-60">
-                you can inspect.
-              </m.span>
-            </span>
-          </h2>
-
+        {/* ===== Back to top (in flow on mobile, floating on desktop) ===== */}
+        <div className="flex justify-end mt-6 md:mt-0 md:absolute md:right-6 md:top-[calc(2.5rem+clamp(48px,12vh,128px))] md:z-[2]">
           <m.button
             variants={riseIn}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: false, amount: 0.15 }}
             type="button"
             onClick={scrollToTop}
             aria-label="Back to top"
@@ -172,7 +194,7 @@ function FooterContent() {
               />
             </span>
           </m.button>
-        </m.div>
+        </div>
 
         {/* ===== Middle: info columns ===== */}
         <m.div
@@ -180,21 +202,28 @@ function FooterContent() {
           initial="hidden"
           whileInView="visible"
           viewport={{ once: false, amount: 0.2 }}
-          className="grid grid-cols-1 lg:grid-cols-[31fr_49fr_20fr] gap-12 lg:gap-0 mt-20 md:mt-32 mb-12 md:mb-16"
+          className="grid grid-cols-1 lg:grid-cols-[36fr_36fr_28fr] gap-12 lg:gap-0 lg:items-end mt-12 md:my-auto md:py-6 mb-8 md:mb-0"
         >
-          {/* About */}
-          <m.div variants={riseIn} className="lg:pr-10">
-            <ColumnTitle>Hrithik</ColumnTitle>
-            <p className="uppercase text-[13px] md:text-[clamp(14px,1.15vw,19px)] leading-[1.45] max-w-[22rem] text-[color:var(--text-primary)]">
-              Retrieval, streaming ML, and deterministic evaluation with
-              verifiable receipts for every number.
-            </p>
+          {/* Tagline (sits on the same row as the link lists) */}
+          <m.div variants={riseIn} className="lg:pr-4">
+            <h2 className="uppercase font-semibold leading-[0.95] tracking-[-0.02em] text-[44px] sm:text-[48px] md:text-[clamp(30px,3.6vw,72px)] lg:translate-y-[0.1em]">
+              <span className="block overflow-hidden">
+                <m.span variants={lineReveal} className="block">
+                  I turn ideas into 
+                </m.span>
+              </span>
+              <span className="block overflow-hidden">
+                <m.span variants={lineReveal} className="block opacity-60">
+                  things that matter.
+                </m.span>
+              </span>
+            </h2>
           </m.div>
 
-          {/* Navigation (3 columns × 4 links) */}
-          <m.div variants={riseIn}>
+          {/* Navigation (2 columns × 3 links) */}
+          <m.div variants={riseIn} className="lg:pl-[3vw]">
             <ColumnTitle>Navigation</ColumnTitle>
-            <ul className="grid grid-flow-col grid-rows-4 auto-cols-max gap-x-8 md:gap-x-10 lg:gap-x-[clamp(24px,2.4vw,40px)] max-md:grid-flow-row max-md:grid-rows-none max-md:grid-cols-2 max-md:auto-cols-auto">
+            <ul className="grid grid-flow-col grid-rows-3 auto-cols-max gap-x-8 md:gap-x-10 lg:gap-x-[clamp(24px,2.4vw,40px)] max-md:grid-flow-row max-md:grid-rows-none max-md:grid-cols-2 max-md:auto-cols-auto">
               {NAV_LINKS.map((link) => (
                 <li key={link.name}>
                   <Link href={link.href} className={linkClass}>
@@ -274,19 +303,16 @@ function FooterContent() {
           variants={riseIn}
           initial="hidden"
           whileInView="visible"
-          viewport={{ once: false, amount: 0.5 }}
-          className="mt-4 mb-3 md:mb-4 rounded-[14px] border border-[color:var(--text-primary)] px-4 md:px-7 py-3 md:py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-6"
+          viewport={{ once: false, amount: 0.1 }}
+          className="mt-4 mb-3 md:mb-4 rounded-[14px] border border-[color:var(--text-primary)] px-4 md:px-7 py-3 md:py-4 flex flex-row items-center justify-between gap-3 md:gap-6"
         >
-          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-            <span className="uppercase font-normal text-xl md:text-[clamp(22px,2.2vw,34px)] leading-none">
+          <div className="flex items-center">
+            <span className="uppercase font-normal whitespace-nowrap text-lg md:text-[clamp(22px,2.2vw,34px)] leading-none">
               ©{new Date().getFullYear()} Hrithik
-            </span>
-            <span className="uppercase text-[11px] md:text-[13px] opacity-80">
-              Receipts on every claim
             </span>
           </div>
 
-          <div className="uppercase flex items-center gap-2 text-sm md:text-[clamp(15px,1.3vw,20px)]">
+          <div className="uppercase flex items-center gap-2 leading-none whitespace-nowrap text-[13px] md:text-[clamp(15px,1.3vw,20px)]">
             <Link href="/resume" className="inline-block">
               <RollText>Resume</RollText>
             </Link>
