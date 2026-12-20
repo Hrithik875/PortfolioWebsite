@@ -53,10 +53,29 @@ const letterRise: Variants = {
   visible: { y: "0%", transition: { duration: 1.1, ease: EASE } },
 };
 
-const lineReveal: Variants = {
-  hidden: { y: "110%" },
-  visible: { y: "0%", transition: { duration: 1, ease: EASE } },
+const textEntry: Variants = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.04 } },
 };
+
+const textEntryChar: Variants = {
+  hidden: { y: "100%" },
+  visible: { y: "0%", transition: { duration: 0.65, ease: EASE } },
+};
+
+function EntryLine({ text }: { text: string }) {
+  return (
+    <span className="block overflow-hidden" aria-hidden="true">
+      <m.span variants={textEntry} className="inline-block">
+        {Array.from(text).map((char, index) => (
+          <m.span key={`${char}-${index}`} variants={textEntryChar} className="inline-block">
+            {char === " " ? "\u00a0" : char}
+          </m.span>
+        ))}
+      </m.span>
+    </span>
+  );
+}
 
 /* ---------- small pieces ---------- */
 const linkClass =
@@ -206,16 +225,10 @@ function FooterContent() {
         >
           {/* Tagline (sits on the same row as the link lists) */}
           <m.div variants={riseIn} className="lg:pr-4">
-            <h2 className="uppercase font-semibold leading-[0.95] tracking-[-0.02em] text-[44px] sm:text-[48px] md:text-[clamp(30px,3.6vw,72px)] lg:translate-y-[0.1em]">
-              <span className="block overflow-hidden">
-                <m.span variants={lineReveal} className="block">
-                  I turn ideas into 
-                </m.span>
-              </span>
-              <span className="block overflow-hidden">
-                <m.span variants={lineReveal} className="block opacity-60">
-                  things that matter.
-                </m.span>
+            <h2 aria-label="I turn ideas into things that matter." className=" font-semibold leading-[0.95] tracking-[-0.02em] text-[44px] sm:text-[48px] md:text-[clamp(32px,3.9vw,72px)] lg:translate-y-[0em]">
+              <EntryLine text="I turn ideas into" />
+              <span className="block opacity-60">
+                <EntryLine text="things that matter." />
               </span>
             </h2>
           </m.div>
