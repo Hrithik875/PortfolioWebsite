@@ -259,7 +259,7 @@ function FooterContent() {
                   className={`${linkClass} inline-flex items-center gap-1`}
                 >
                   <RollText>LinkedIn</RollText>
-                  <ArrowUpRight size={14} />
+                  <ArrowUpRight size="0.8em" className="shrink-0 -translate-y-[0.22em]" />
                 </a>
               </li>
               <li>
@@ -270,7 +270,7 @@ function FooterContent() {
                   className={`${linkClass} inline-flex items-center gap-1`}
                 >
                   <RollText>GitHub</RollText>
-                  <ArrowUpRight size={14} />
+                  <ArrowUpRight size="0.8em" className="shrink-0 -translate-y-[0.22em]" />
                 </a>
               </li>
               <li>
