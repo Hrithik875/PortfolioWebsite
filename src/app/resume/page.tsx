@@ -418,6 +418,11 @@ const HEADLINE_PAD_LEFT_VW = 2.8;
 /** Widest headline row may use at most this share of the viewport width. */
 const HEADLINE_MAX_WIDTH_SHARE = 0.98;
 
+/** Load animation: every headline row slides up out of its own mask, staggered. */
+const INTRO_DELAY = 0.3; // s
+const INTRO_DURATION = 0.85; // s per row
+const INTRO_STAGGER = 0.1; // s between rows (0.07 when there are more than 4 rows)
+
 /** Paper look. */
 const BOW_PER_RAD_S = 0.04;
 const BOW_MAX = 0.07;
@@ -953,8 +958,44 @@ uniform vec3  uC1;
 uniform vec3  uC2;
 uniform vec3  uC3;
 
+// load animation (uAnim = 0 → fully revealed, no masking at all). Rows live in MASK space,
+// so the mask boxes travel with the headline while it parallaxes.
+uniform float uAnim;
+uniform float uT;
+uniform float uDelay;
+uniform float uDur;
+uniform float uStagger;
+uniform float uRows;
+uniform float uRowTop0;  // top of the first row's mask box, mask-space px
+uniform float uPitch;    // row pitch, px
+uniform float uBoxH;     // mask box height, px
+uniform float uShift;    // px every row starts below its resting place
+
+float easeOut(float x) {
+  x = clamp(x, 0.0, 1.0);
+  return (1.0 - pow(2.0, -10.0 * x)) / (1.0 - pow(2.0, -10.0));
+}
+
+// progress (0..1) of the row whose box contains py; -1 when py is outside every box
+float rowProgress(float py, out float local) {
+  float r = floor((py - uRowTop0) / uPitch);
+  local = py - uRowTop0 - r * uPitch;
+  if (r < 0.0 || r >= uRows || local > uBoxH) return -1.0;
+  return clamp((uT - uDelay - r * uStagger) / uDur, 0.0, 1.0);
+}
+
 float cov(vec2 p, float m, vec2 off) {
   vec2 q = p - uOrigin - m * off;
+  if (uAnim > 0.5) {
+    float local;
+    float pr = rowProgress(p.y - uOrigin.y, local);
+    // each row is only visible inside its own box
+    if (pr < 0.0) return 0.0;
+    float shift = (1.0 - easeOut(pr)) * uShift;
+    // ...and may only show its OWN glyphs: never the previous row sliding into this box
+    if (local - shift < 0.0) return 0.0;
+    q.y -= shift;
+  }
   vec2 uv = vec2(q.x / uTexSize.x, 1.0 - q.y / uTexSize.y);
   return texture2D(uMask, uv).a;
 }
@@ -971,6 +1012,15 @@ void main() {
   col = mix(col, uC2, cov(p, -0.5, off));
   col = mix(col, uC3, cov(p,  0.5, off));
   col = mix(col, uInk, cov(p, 0.0, off));
+
+  // the fade-in is applied to the FINISHED colour stack, not per layer, so the
+  // fringe colours never show through while a row is still translucent
+  if (uAnim > 0.5) {
+    float local;
+    float pr = rowProgress(p.y - uOrigin.y, local);
+    float a = pr < 0.0 ? 0.0 : smoothstep(0.0, 0.35, pr);
+    col = mix(uBg, col, a);
+  }
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -986,7 +1036,12 @@ interface Refs {
   headline: HTMLElement;
 }
 
-async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | null> {
+async function build(
+  refs: Refs,
+  isStale: () => boolean,
+  animate: boolean,
+  onIntroDone: () => void,
+): Promise<Teardown | null> {
   const { section, stage, host, headline } = refs;
 
   await whenFontsReady();
@@ -1126,6 +1181,34 @@ async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | nul
   });
   stage.insertBefore(hlRenderer.domElement, host);
 
+  const introStagger = hlRows.length > 4 ? 0.07 : INTRO_STAGGER;
+  const introTotal = INTRO_DELAY + INTRO_DURATION + (hlRows.length - 1) * introStagger;
+  /*
+   * Row mask boxes for the load animation, measured from the REAL glyph shapes:
+   * Q's tail hangs below the baseline and round letters overshoot the cap line, so the
+   * boxes tile the headline with no gap and each row owns everything down to just below
+   * its lowest ink (nothing is clipped, nothing leaks into the neighbouring row).
+   */
+  const inkProbe = document.createElement("canvas").getContext("2d")!;
+  inkProbe.font = `700 100px ${getFontFamily("--font-sans")}`;
+  const capReal = (inkProbe.measureText("H").actualBoundingBoxAscent / 100) * fs;
+  let inkAscent = 0;
+  let inkDescent = 0;
+  for (const row of hlRows) {
+    for (const ch of row.toUpperCase()) {
+      if (ch === " ") continue;
+      const m = inkProbe.measureText(ch);
+      inkAscent = Math.max(inkAscent, m.actualBoundingBoxAscent);
+      inkDescent = Math.max(inkDescent, m.actualBoundingBoxDescent);
+    }
+  }
+  const hlPitchPx = HEADLINE_LINE_HEIGHT * fs;
+  const overshootPx = Math.max(0, (inkAscent / 100) * fs - capReal);
+  const tailPx = Math.max(0, (inkDescent / 100) * fs);
+  const hlGapPx = hlPitchPx - capReal; // space between one row's baseline and the next row's cap line
+  const hlBoxPre = clamp(hlGapPx - tailPx - 0.01 * fs, overshootPx + 0.005 * fs, hlGapPx);
+  const hlCapTop0 = hlPad + ANTON_CAP_BOTTOM_IN_LINE * fs - capReal; // mask-space cap top of row 0
+
   const hlUniforms = {
     uMask: { value: maskTexture },
     uRes: { value: new THREE.Vector2(vw, vh) },
@@ -1142,6 +1225,17 @@ async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | nul
     uC1: { value: hexToVec3(theme.fringe[1]) },
     uC2: { value: hexToVec3(theme.fringe[2]) },
     uC3: { value: hexToVec3(theme.fringe[3]) },
+
+    uAnim: { value: animate ? 1 : 0 },
+    uT: { value: 0 },
+    uDelay: { value: INTRO_DELAY },
+    uDur: { value: INTRO_DURATION },
+    uStagger: { value: introStagger },
+    uRows: { value: hlRows.length },
+    uRowTop0: { value: hlCapTop0 - hlBoxPre },
+    uPitch: { value: hlPitchPx },
+    uBoxH: { value: hlPitchPx },
+    uShift: { value: hlPitchPx },
   };
   const hlMaterial = new THREE.ShaderMaterial({
     uniforms: hlUniforms,
@@ -1428,11 +1522,27 @@ async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | nul
     return Math.sign(v) * Math.pow(n, HOVER_CURVE) * hoverRefSplit;
   };
 
+  let hlAnimating = animate;
+  let introStart = -1;
+
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     const dt = clamp((now - last) / 1000, 1 / 240, 0.05);
     last = now;
     lenis?.raf(now);
+
+    /* load animation clock (starts on the frame after the first draw, so shader compile doesn't eat it) */
+    if (hlAnimating && glShown) {
+      if (introStart < 0) introStart = now;
+      const tIntro = (now - introStart) / 1000;
+      hlUniforms.uT.value = tIntro;
+      if (tIntro >= introTotal) {
+        hlAnimating = false;
+        hlUniforms.uAnim.value = 0;
+        hlDirty = true;
+        onIntroDone();
+      }
+    }
 
     s = scrollToS(readScroll());
     const ds = s - prevS;
@@ -1478,6 +1588,7 @@ async function build(refs: Refs, isStale: () => boolean): Promise<Teardown | nul
     const y = compact ? hlYCompact : hlY0 - shiftAt(clamp(s, 0, sEnd));
 
     if (
+      hlAnimating ||
       hlDirty ||
       y !== lastY ||
       k !== lastK ||
@@ -1588,6 +1699,8 @@ export default function ResumePage() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const headlineRef = useRef<HTMLDivElement | null>(null);
   const [theme, setTheme] = useState<ThemeName>("light");
+  /** the headline load animation plays once; resize rebuilds draw the final state */
+  const introPlayedRef = useRef(false);
 
   /* keep the DOM/CSS side (background, DOM headline, flat fallback) in sync */
   useIsoLayoutEffect(() => {
@@ -1620,6 +1733,10 @@ export default function ResumePage() {
         const result = await build(
           { section, stage, host, headline },
           () => mine !== token,
+          !introPlayedRef.current,
+          () => {
+            introPlayedRef.current = true;
+          },
         );
         if (mine !== token) {
           result?.();
