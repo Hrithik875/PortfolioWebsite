@@ -76,11 +76,11 @@ const INTRO_SHIFT = 1.25; // start offset, in cap heights
 /* ───────────── Headline distortion (same feel as the resume page) ───────────── */
 
 const SCROLL_REF_SPEED = 800; // px/s
-const SCROLL_REF_SPLIT = 22; // px of split at REF speed
-const SCROLL_CURVE = 1.55;
-const SCROLL_DEAD = 50; // px/s ignored
-const SCROLL_MAX = 40; // px cap
-const SCROLL_VEL_TAU = 0.12; // s
+const SCROLL_REF_SPLIT = 10; // px of split at REF speed
+const SCROLL_CURVE = 2;
+const SCROLL_DEAD = 200; // px/s ignored
+const SCROLL_MAX = 18; // px cap
+const SCROLL_VEL_TAU = 0.18; // s
 
 const HOVER_REF_SPEED = 1500; // px/s
 const HOVER_REF_SPLIT = 30; // px of split at REF speed
@@ -1041,12 +1041,22 @@ html.lenis, html.lenis body { height: auto; }
   --xp-ink: ${THEMES.light.ink};
 }
 
-/* fixed headline layer: sticky, and pulled out of the flow so content slides over it */
+/*
+ * Fixed headline layer. The headline and the content share ONE grid cell, so the
+ * sticky layer is released at the bottom of the page and scrolls away together with
+ * it (the footer then follows in normal flow instead of sliding over the headline).
+ * Do not use a negative margin here: it lets the sticky layer overhang the footer.
+ */
+.xp-root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
 .xp-bg {
+  grid-area: 1 / 1;
+  align-self: start;
   position: sticky;
   top: 0;
   height: 100svh;
-  margin-bottom: -100svh;
   width: 100%;
   overflow: hidden;
   background: var(--xp-bg);
@@ -1075,7 +1085,7 @@ html.lenis, html.lenis body { height: auto; }
 }
 .xp-word { display: inline; }
 
-.xp-content { position: relative; z-index: 1; }
+.xp-content { grid-area: 1 / 1; min-width: 0; position: relative; z-index: 1; }
 
 /* spacer that lets the first card start at --xp-start */
 .xp-lead { height: calc(var(--xp-start) - var(--xp-card-top) + var(--xp-card-h) / 2); }
