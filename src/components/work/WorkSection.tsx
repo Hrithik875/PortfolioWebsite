@@ -3,6 +3,7 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ACCENT, coverImageVars, previewYear, PROJECTS, type Project } from "./Projects";
 import ProjectDetail, { type CoverGeo } from "./ProjectDetail";
+import IdeasPanel from "./IdeasPanel";
 
 /**
  * WorkSection — the "Work" panel (right side on desktop, full screen on phones / tablets).
@@ -922,7 +923,8 @@ export default function WorkSection({
           <span ref={labelB} style={{ opacity: 0.6 }} />
         </span>
       </div>
-
+      {/* desktop: the red "IDEAS I'VE BROUGHT TO LIFE" panel takes the place of the clock panel (see IdeasPanel.tsx) */}
+      {isDesktop && <IdeasPanel leftWidth={leftPanelWidth} />}
       {openIndex !== null && (
         <ProjectDetail
           project={projects[openIndex]}

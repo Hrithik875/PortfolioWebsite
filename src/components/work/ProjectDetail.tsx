@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import RollText from "@/components/RollText";
 import ScrambleText from "./ScrambleText";
+import { detectDark, findLeftPanel, snapRect } from "./workLeftPanel";
 import LiquidLightbox from "./LiquidLightbox";
 import { coverImageVars, previewYear, type GalleryBlock, type Project } from "./Projects";
 
@@ -56,28 +57,6 @@ type Props = {
 };
 
 /* ───────────────────────── theme ───────────────────────── */
-
-const lum = (css: string) => {
-  const m = css.match(/[\d.]+/g);
-  if (!m || m.length < 3) return null;
-  const [r, g, b] = m.map(Number);
-  const a = m[3] !== undefined ? Number(m[3]) : 1;
-  if (a < 0.5) return null;
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-};
-
-/** dark when the clock panel (which already follows the theme) is dark; falls back to <html> hints */
-function detectDark(clock: Element | null) {
-  if (clock) {
-    const l = lum(getComputedStyle(clock).backgroundColor);
-    if (l !== null) return l < 0.5;
-  }
-  const root = document.documentElement;
-  const hint = `${root.className} ${root.getAttribute("data-theme") ?? ""} ${document.body.className}`.toLowerCase();
-  if (/\bdark\b/.test(hint)) return true;
-  if (/\blight\b/.test(hint)) return false;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches;
-}
 
 function Palette(project: Project, dark: boolean) {
   return dark
@@ -713,7 +692,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
 
   /* theme: follow whatever the clock panel is doing */
   useLayoutEffect(() => {
-    const clock = document.querySelector(".rc-panel:not(.rc-fs)");
+    const clock = findLeftPanel();
     const check = () => setDark(detectDark(clock));
     check();
     const timers: number[] = [];
@@ -738,19 +717,21 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
   /* info panel rectangle: left + width = clock panel, top + height = work panel (so heights always match) */
   useLayoutEffect(() => {
     if (!isDesktop) return;
-    const clock = document.querySelector<HTMLElement>(".rc-panel:not(.rc-fs)");
+    const clock = findLeftPanel();
     const work = document.querySelector<HTMLElement>(".work-root");
     const measure = () => {
       if (!work) return setPanel(null);
       const wb = work.getBoundingClientRect();
       const cb = clock?.getBoundingClientRect();
-      setPanel({
+      // same helper + same snapping as the red IdeasPanel underneath → both are always exactly the same rectangle
+      const s = snapRect({
         l: cb ? cb.left : 0,
         w: cb ? cb.width : (parseFloat(leftWidth) / 100) * window.innerWidth,
         t: wb.top,
         h: wb.height,
-        r: (clock && getComputedStyle(clock).borderRadius) || "16px",
       });
+      const r = (clock && getComputedStyle(clock).borderRadius) || "16px";
+      setPanel((p) => (p && p.l === s.l && p.t === s.t && p.w === s.w && p.h === s.h && p.r === r ? p : { ...s, r }));
     };
     measure();
     window.addEventListener("resize", measure);
@@ -934,7 +915,7 @@ export default function ProjectDetail({ project, next, isDesktop, leftWidth, geo
     let l = wb ? wb.left : 0;
     const r = wb ? wb.right : window.innerWidth;
     if (isDesktop) {
-      const clock = document.querySelector<HTMLElement>(".rc-panel:not(.rc-fs)");
+      const clock = findLeftPanel();
       if (clock) l = Math.min(l, clock.getBoundingClientRect().left);
     }
     return { l, t: wb ? wb.top : 0, w: r - l, h: wb ? wb.height : window.innerHeight };

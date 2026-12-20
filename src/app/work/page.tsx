@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { m } from "framer-motion";
 import RollText from "@/components/RollText";
-import ClockPanel from "@/components/ClockPanel";
 import WorkSection from "@/components/work/WorkSection";
 import {
   ArrowLeft,
@@ -29,9 +28,9 @@ const ALL_LENSES: Lens[] = ["Build", "Ship", "Investigate", "Lead"];
 export default function WorkPage() {
   return (
     <div className="fixed inset-0 grid grid-cols-1 min-[1009px]:grid-cols-[41%_1fr] min-[1009px]:gap-[10px] min-[1009px]:p-[10px]">
-      <div className="hidden min-[1009px]:block h-full min-h-0">
-        <ClockPanel />
-      </div>
+      {/* left half (desktop): the red IDEAS panel is drawn here by <IdeasPanel /> (inside WorkSection) – this cell only
+          reserves the space and tells the panels where it is */}
+      <div className="work-left hidden min-[1009px]:block h-full min-h-0 rounded-[16px]" aria-hidden />
       <div className="h-full min-h-0 relative">
         <WorkSection leftPanelWidth="41%" />
       </div>
