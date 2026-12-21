@@ -566,7 +566,7 @@ export const EXPERIENCE_ITEMS: ExperienceItem[] = [
     timeframe: "May 2025 - May 2026",
     type: "Leadership",
     description:
-      "Took on the role of Webmaster & Technical Head after serving as Junior Coordinator for a year. Led a 10+ member technical team and contributed to the chapter's technical initiatives, events and digital presence. Oversaw website architecture, deployments and repository management while organizing hackathons, workshops, speaker programs and coding initiatives. Also drove social media engagement through content and initiatives such as Techtonic, a weekly tech magazine.",
+      "Took on the role of Webmaster & Technical Head after a year as Junior Coordinator. Led a 10+ member technical team, overseeing the chapter's website, deployments and technical initiatives. Also organized events, managed social media and introduced Techtonic, a weekly tech magazine to engage the community.",
     highlights: [
       "Led 100 Days of Code, bringing in 1,500+ registrations and 32,000+ submissions — the highest registration count for an event in the chapter's history.",
       "Led the website's end-to-end UI/UX redesign, reducing page load time by 94% (15s to 875ms) while maintaining 500+ monthly visits.",

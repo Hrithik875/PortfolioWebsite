@@ -17,6 +17,7 @@
  */
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Image from "next/image";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
@@ -42,13 +43,68 @@ const RISE_STAGGER = 0.08; // s between cards (front card first)
 const RISE_DISTANCE_VH = 0.32; // how far below its resting place the stack starts
 const RISE_FAILSAFE_MS = 8000; // rise + unlock scroll anyway if the headline never reports done
 
-/** Placeholder "image" tiles — swap for real <img> later */
-const TILE_SETS: string[][] = [
-  ["#d9f94f", "#b89472"],
-  ["#f4efe8", "#1b1b1f"],
-  ["#10131a", "#9aa5b8"],
-  ["#f5f3ee", "#3a2a20"],
-];
+/**
+ * Card images. Files live in /public/experience/ and are keyed by the experience item's numeric id
+ * (1 = HPE, 2 = Samsung PRISM, 3 = Kshipani, 4 = Utsav Trayana, 5 = Webmaster, 6 = Regional Head,
+ * 7 = Senior Coordinator). Every image is shown in the SAME 3:2 frame:
+ *   • fit "cover"   → artwork that is already ~3:2 (certificate, Samsung banner): fills the frame, only a few px trimmed
+ *   • fit "contain" → logos / odd ratios: shown whole, never cropped, on a panel colour matched to the logo
+ *   • pad           → breathing room for logos that touch their own edges
+ */
+interface ExperienceMedia {
+  src: string;
+  alt: string;
+  bg: string;
+  fit: "cover" | "contain";
+  pad?: string;
+}
+
+const EXPERIENCE_MEDIA: Record<number, ExperienceMedia> = {
+  1: {
+    src: "/experience/HPE_ceritificate.webp",
+    alt: "HPE India R&D Career Preview Program certificate of appreciation",
+    bg: "#292d3c",
+    fit: "cover",
+  },
+  2: {
+    src: "/experience/SamsungPrism.webp",
+    alt: "Samsung PRISM logo",
+    bg: "#ffffff",
+    fit: "cover",
+  },
+  3: {
+    src: "/experience/kshipani-logo.webp",
+    alt: "Kshipani Tech Ventures logo",
+    bg: "#3c5070",
+    fit: "contain",
+  },
+  4: {
+    src: "/experience/utsav-logo.webp",
+    alt: "Utsav Trayana logo",
+    bg: "#15131c",
+    fit: "contain",
+    pad: "6%",
+  },
+  5: {
+    src: "/experience/BMSCE-ACM-LOGO.webp",
+    alt: "BMSCE ACM Student Chapter logo",
+    bg: "#ffffff",
+    fit: "contain",
+    pad: "5%",
+  },
+  6: {
+    src: "/experience/acm_logo.webp",
+    alt: "ACM logo",
+    bg: "#ffffff",
+    fit: "contain",
+  },
+  7: {
+    src: "/experience/acm_logo.webp",
+    alt: "ACM logo",
+    bg: "#ffffff",
+    fit: "contain",
+  },
+};
 /* ───────────────────────────── Headline tunables ───────────────────────────── */
 
 const HEADLINE_ROWS: string[][] = [["BEYOND"], ["THE", "THINGS"], ["I", "BUILD"]];
@@ -897,7 +953,7 @@ export default function ExperiencePage() {
         {/* Pinned stage */}
         <section ref={stageRef} className="xp-stage" aria-label="Experience">
           {EXPERIENCE_ITEMS.map((item, idx) => {
-            const tiles = TILE_SETS[idx % TILE_SETS.length];
+            const media = EXPERIENCE_MEDIA[item.id];
             return (
               <article
                 key={item.id}
@@ -907,9 +963,9 @@ export default function ExperiencePage() {
                   background: `var(--xp-c${(idx % 4) + 1})`,
                 }}
               >
-                <div className="flex h-full min-h-0 flex-col justify-between gap-4 p-5 sm:p-7 lg:p-10">
-                  {/* Top: meta + title + description */}
-                  <div className="min-h-0">
+                <div className="flex h-full min-h-0 flex-col justify-start gap-4 p-5 sm:p-7 lg:gap-0 lg:p-10 [--xp-tile:clamp(6rem,20svh,12rem)]">
+                  {/* Top: meta + title + description (full width on desktop) */}
+                  <div className="min-h-0 shrink-0">
                     <div className="flex items-start justify-between gap-4 mb-4 lg:mb-6">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                         <span className="text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full bg-white/15 text-white">
@@ -930,39 +986,46 @@ export default function ExperiencePage() {
                     <p className="mt-2 text-sm sm:text-base font-semibold text-white/85">
                       {item.subheading}
                     </p>
-                    <p className="mt-3 text-[clamp(0.78rem,1.05vw,1rem)] leading-relaxed font-normal text-white/70 line-clamp-3 sm:line-clamp-4 lg:line-clamp-5">
+                    <p className="mt-3 text-[clamp(0.78rem,1.05vw,1rem)] max-lg:text-[clamp(0.95rem,2.4vw,1.0625rem)] leading-relaxed font-normal text-white/70 line-clamp-3 sm:line-clamp-4 lg:line-clamp-5">
                       {item.description}
                     </p>
                   </div>
 
-                  {/* Bottom: highlights + link | image tiles (bleed off the right edge) */}
-                  <div className="grid min-h-0 items-end gap-4 lg:grid-cols-[1fr_auto] lg:gap-8">
-                    <div className="space-y-3">
+                  {/* Highlights + image. Mobile: stacked at the bottom. Desktop (lg:contents): the
+                      highlights flow right under the description with a fixed gap (so they follow its
+                      length), and the image is anchored bottom-right. */}
+                  <div className="flex min-h-0 flex-1 flex-col gap-4 max-lg:mt-1 lg:contents">
+                    <div className="space-y-3 max-lg:shrink-0 lg:mt-5 lg:max-w-[calc(100%_-_1.5_*_var(--xp-tile)_-_2.5rem)]">
                       <div className="space-y-1.5">
                         {item.highlights.slice(0, 3).map((h, i) => (
                           <div
                             key={i}
-                            className="flex items-start gap-2.5 text-[11px] sm:text-xs text-white/80 max-lg:[&:nth-child(n+3)]:hidden"
+                            className="flex items-start gap-2.5 text-[13.5px] sm:text-sm lg:text-sm text-white/80"
                           >
-                            <CheckCircle2 size={14} className="shrink-0 mt-0.5 text-white/70" />
-                            <span className="line-clamp-2">{h}</span>
+                            <CheckCircle2 size={14} className="shrink-0 mt-0.5 lg:mt-[3px] text-white/70" />
+                            <span className="min-w-0">{h}</span>
                           </div>
                         ))}
                       </div>
                     </div>
 
-                    <div
-                      aria-hidden="true"
-                      className="flex gap-3 h-[clamp(6rem,20svh,12rem)] -mr-5 sm:-mr-7 lg:mr-0"
-                    >
-                      {tiles.map((c, t) => (
-                        <div
-                          key={t}
-                          className="h-full aspect-square shrink-0 rounded-xl"
-                          style={{ background: c }}
+                    {media && (
+                      <div
+                        className="relative aspect-[3/2] h-[var(--xp-tile)] overflow-hidden rounded-xl ring-1 ring-white/15 max-lg:mt-auto max-lg:min-h-[4.5rem] max-lg:shrink max-lg:self-center lg:absolute lg:bottom-10 lg:right-10 lg:shrink-0"
+                        style={{ background: media.bg }}
+                      >
+                        <Image
+                          src={media.src}
+                          alt={media.alt}
+                          fill
+                          sizes="(min-width: 1024px) 288px, 240px"
+                          priority={idx === 0}
+                          draggable={false}
+                          className="select-none"
+                          style={{ objectFit: media.fit, padding: media.pad }}
                         />
-                      ))}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </article>
