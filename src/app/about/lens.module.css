@@ -1,0 +1,25 @@
+.box {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 8px;
+  isolation: isolate;
+  background: #eae0dc;
+}
+
+.card {
+  position: absolute;
+  inset: 21% 19%;
+  border-radius: 8px;
+  transition-duration: 1.7s;
+  /* slow start, fast middle, very long soft landing */
+  transition-timing-function: cubic-bezier(0.37, 0.02, 0.01, 0.96);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none !important;
+  }
+}

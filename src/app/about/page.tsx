@@ -1,151 +1,228 @@
 "use client";
 
-import React from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, GraduationCap } from "lucide-react";
-import { SkillsSection } from "@/components/skills/SkillsSection";
+import Image from "next/image";
+import { ArrowUpRight } from "lucide-react";
 import RollText from "@/components/RollText";
+import s from "./about.module.css";
+import { useTextReveal } from "./useTextReveal";
+import LensCarousel from "./LensCarousel";
 
-export default function AboutPage() {
-  const principles = [
-    {
-      title: "1. Evidence over assertion",
-      desc: "Anyone can write a claim on a portfolio. If a number matters enough to state, it matters enough to link to the dataset, hardware, and measurement code that produced it.",
-      example: "0.964 AUC with SMOTE balance linked to held-out test split under Kafka streaming load.",
-    },
-    {
-      title: "2. Raw artifacts as standard of proof",
-      desc: "Dashboards, benchmark logs, and reproducible notebooks are the currency of technical credibility. I avoid adjectives when a metric exists.",
-      example: "Documenting median load reduction from 15-20 s to ~875 ms on the ACM platform.",
-    },
-    {
-      title: "3. Mechanical & auditable methods",
-      desc: "LLMs are probabilistic, but the systems wrapping them shouldn't be unpredictable. Wherever decisions have business or architectural weight, I implement deterministic scoring layers.",
-      example: "ArchGuide requirement-to-signal equations that output verifiable decision traces.",
-    },
-    {
-      title: "4. Complete validated work over patches",
-      desc: "An ML model that only runs in an interactive notebook isn't a finished product. I package systems with containerization, API contracts, and observability.",
-      example: "Dockerized JustiBot and Fraud Detection pipelines with Prometheus metrics.",
-    },
-    {
-      title: "5. Build only what you can defend under questioning",
-      desc: "I do not list technologies I've merely read about, nor do I present research in progress as completed production software. Transparency builds lasting trust.",
-      example: "Explicitly labeling Samsung PRISM and HPE work as methodology only with no proprietary disclosures.",
-    },
-  ];
+const principles = [
+  ["Understand deeply", "Get to the root of the problem."],
+  ["Explore endlessly", "There’s always another approach."],
+  ["Sweat the details", "The little things matter too."],
+  ["Give it my best", "No task is too small."],
+];
+const slide = (n: number) =>
+  `url("/about/img${n}.webp") center / cover no-repeat`;
+
+const works = [
+  { title: "The sketchbook", note: "Sketches and drawings", kind: "wipe", slides: [1, 2, 3, 4, 5, 6].map(slide) },
+  { title: "The canvas", note: "Paintings and artwork", kind: "flow", slides: [7, 8, 9, 10, 11, 12, 13].map(slide) },
+  { title: "Through my lens", note: "Photography and perspectives", kind: "strip", slides: [14, 15, 16, 17, 18, 19].map(slide) },
+  { title: "Behind the edits", note: "Video editing and visual experiments", kind: "still", slides: ["#6b5140"] },
+];
+const road = [
+  ["February", "2027", "Software Engineering Internship", "Hewlett Packard Enterprise"],
+  ["September", "2027", "Full-time Software Engineering Role", "Hewlett Packard Enterprise"],
+  ["The years ahead", "", "Keep learning. Keep exploring.", "Research, professional growth and higher studies"],
+];
+// false if the text and mark are already part of the photo
+const PORTRAIT_OVERLAY = true;
+
+// time between slides, in ms
+const DELAY: Record<string, number> = { wipe: 2200, flow: 2000 };
+
+// Builds a soft gradient from an image's colours (runs once per image)
+function tint(img: HTMLImageElement) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 12;
+  const x = c.getContext("2d", { willReadFrequently: true })!;
+  x.drawImage(img, 0, 0, 12, 12);
+
+  // average colour of a region, saturated, then mixed towards black (0) or white (255)
+  const pick = (px: number, py: number, w: number, h: number, to: number, amt: number) => {
+    const d = x.getImageData(px, py, w, h).data;
+    const rgb = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) rgb[j] += d[i + j] / (w * h);
+    const gray = (rgb[0] + rgb[1] + rgb[2]) / 3;
+    const out = rgb.map((v) => {
+      const sat = Math.min(255, Math.max(0, gray + (v - gray) * 1.35));
+      return Math.round(sat + (to - sat) * amt);
+    });
+    return `rgb(${out.join(",")})`;
+  };
+
+  const left = pick(0, 0, 6, 6, 255, 0.1);
+  const right = pick(6, 0, 6, 6, 255, 0.1);
+  const top = pick(0, 3, 12, 6, 0, 0.2);
+  const mid = pick(0, 3, 12, 6, 255, 0.05);
+  const bottom = pick(0, 6, 12, 6, 255, 0.5);
+
+  return `radial-gradient(90% 60% at 10% 15%, ${left}, transparent), radial-gradient(90% 60% at 90% 10%, ${right}, transparent), linear-gradient(${top}, ${mid} 50%, ${bottom})`;
+}
+
+function Show({ title, kind, slides }: (typeof works)[number]) {
+  const box = useRef<HTMLDivElement>(null);
+  const [i, setI] = useState(0);
+  const [tints, setTints] = useState<Record<number, string>>({});
+  const n = slides.length;
+  const half = Math.floor(n / 2);
+
+  useEffect(() => {
+    if (n < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let seen = false;
+    const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting));
+    io.observe(box.current!);
+    const t = setInterval(() => seen && setI((v) => (v + 1) % n), DELAY[kind]);
+    return () => { clearInterval(t); io.disconnect(); };
+  }, [n, kind]);
+
+  useEffect(() => {
+    if (kind !== "flow") return;
+    let live = true;
+    slides.forEach((bg, k) => {
+      const img = new window.Image();
+      img.onload = () => live && setTints((t) => ({ ...t, [k]: tint(img) }));
+      img.src = bg.split('"')[1];
+    });
+    return () => { live = false; };
+  }, [kind, slides]);
+
+  const stateOf = (k: number) => (k === i ? "on" : k === (i + n - 1) % n ? "prev" : "off");
 
   return (
-    <div className="w-full min-h-screen pt-32 pb-24 px-6 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="mb-14">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[color:var(--text-secondary)] mb-6"
-        >
-          <ArrowLeft size={14} /> <RollText>Back to Home</RollText>
-        </Link>
-        <span className="text-xs font-bold uppercase tracking-[0.2em] text-[color:var(--text-secondary)] block mb-1">
-          Identity &amp; Philosophy
-        </span>
-        <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-[color:var(--text-primary)]">
-          About Me.
-        </h1>
-      </div>
+    <div ref={box} className={`${s.show} ${s[kind]}`} aria-hidden>
+      {kind === "flow" && slides.map((bg, k) => (
+        <div key={bg} className={s.tint} data-s={stateOf(k)} style={{ background: tints[k] }} />
+      ))}
+      {slides.map((bg, k) => {
+        // centred range, so cards only wrap around while off-screen
+        const o = ((k - i + n + half) % n) - half;
+        const label = `${title} ${k + 1}`;
+        return (
+          <div
+            key={bg}
+            className={s.slide}
+            data-s={stateOf(k)}
+            data-o={o}
+            data-jump={o === n - 1 - half ? "" : undefined}
+            style={{ background: bg, "--o": o } as React.CSSProperties}
+          >
+            {!bg.startsWith("url(") && <span>{label}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
-      {/* Narrative Section */}
-      <section className="p-8 sm:p-10 rounded-[2.5rem] border border-[color:var(--border)] bg-[color:var(--surface)] mb-16 leading-relaxed">
-        <h2 className="text-2xl sm:text-3xl font-black text-[color:var(--text-primary)] mb-6 tracking-tight">
-          Engineering at the Intersection of ML &amp; Measurable Systems
-        </h2>
+export default function AboutPage() {
+  const root = useRef<HTMLDivElement>(null);
 
-        <div className="space-y-4 text-sm sm:text-base text-[color:var(--text-secondary)] font-normal leading-relaxed">
-          <p>
-            I am a final-year Artificial Intelligence &amp; Machine Learning engineering student at BMSCE, Bengaluru. I work primarily on retrieval systems, streaming machine learning pipelines, and the rigorous evaluation layers that make intelligent applications inspectable.
-          </p>
-          <p>
-            Too much of modern AI engineering treats models as infallible or impenetrable black boxes. My goal is the opposite: to build deterministic harnesses, hybrid retrieval mechanisms, and streaming pipelines where every recommendation has an audit trace and every claimed number is backed by an inspectable receipt.
-          </p>
-          <p>
-            Beyond coding, I lead the technical initiatives of our ACM Student Chapter. I treat community infrastructure with the same engineering rigor as production software—optimizing load times, automating submission queues, and mentoring developers.
-          </p>
+  useEffect(() => {
+    const el = root.current!;
+    // Touch screens: the row crossing mid-screen fills in
+    const mid = new IntersectionObserver(
+      (es) => es.forEach((e) => e.target.toggleAttribute("data-on", e.isIntersecting)),
+      { rootMargin: "-50% 0px -49% 0px" }
+    );
+    el.querySelectorAll("[data-row]").forEach((n) => mid.observe(n));
+    return () => mid.disconnect();
+  }, []);
+
+  useTextReveal(root);
+
+  return (
+    <div ref={root} className={s.page}>
+      <noscript><style>{"[data-split],[data-fade]{visibility:visible!important}"}</style></noscript>
+      <header className={s.hero}>
+        <h1 className={s.giant} data-split>Beyond the<br /><em>obvious.</em></h1>
+        <div className={s.intro}>
+          <div className={s.portrait} data-fade>
+            <Image src="/images/about-portrait.webp" alt="Hrithik in sunglasses, lit in red" fill priority sizes="(max-width: 860px) 100vw, 45vw" />
+            {PORTRAIT_OVERLAY && (
+              <>
+                <b>H.</b>
+                <p data-split data-delay="0.3">Curious by nature.<br />Driven by possibilities.</p>
+              </>
+            )}
+          </div>
+          <div className={s.copy}>
+            <p className={s.lead} data-split data-delay="0.15">Hey, I’m Hrithik. An engineer by education, a creator by instinct, and a curious mind by default.</p>
+            <p data-split>I’m fascinated by science, technology and the little details that make the world work. I find myself constantly questioning how things are built, what happens behind the scenes and how they could be made better.</p>
+            <p data-split>That curiosity is what draws me to engineering, while my creative side keeps me exploring beyond it. Whether I’m building something, solving a problem or working on a creative idea, I love the process of bringing possibilities to life.</p>
+            <p className={s.place} data-split data-delay="0.35">Based in Bengaluru, India</p>
+          </div>
         </div>
+      </header>
+
+      <section className={s.mind}>
+        <h2 className={s.big} data-split>I like to understand things. <em>Then make them better.</em></h2>
+        <div className={s.copy}>
+          <p data-split>I’m rarely satisfied with just knowing that something works. I want to understand why it works, what’s happening underneath and whether there’s a better way to approach it.</p>
+          <p data-split>I enjoy breaking down the problem, finding the real bottleneck, questioning assumptions and refining the result along the way.</p>
+          <p data-split>I’m particular about the details, even the ones that might go unnoticed. The goal isn’t simply to get things done. It’s to keep pushing until I know I’ve given it my best.</p>
+        </div>
+        <ul className={s.rows}>
+          {principles.map(([t, d], k) => (
+            <li key={t} data-row>
+              {[false, true].map((fill) => (
+                <div key={String(fill)} className={fill ? s.fill : s.row} aria-hidden={fill}>
+                  <small data-split={fill ? undefined : ""}>0{k + 1}</small>
+                  <h3 data-split={fill ? undefined : ""}>{t}</h3>
+                  <p data-split={fill ? undefined : ""}>{d}</p>
+                </div>
+              ))}
+            </li>
+          ))}
+        </ul>
       </section>
 
-      {/* How I Work Section */}
-      <section className="mb-16">
-        <div className="mb-8">
-          <span className="text-xs font-bold uppercase tracking-[0.2em] text-[color:var(--text-secondary)]">
-            Guiding Principles
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-[color:var(--text-primary)] mt-1">
-            How I Work
-          </h2>
-          <p className="text-xs text-[color:var(--text-secondary)] mt-1">
-            Five non-negotiable standards that govern my projects and collaborations.
-          </p>
+      <section className={s.creative}>
+        <div className={s.panel}>
+          <h2 className={s.big} data-split>Not everything happens behind a screen.</h2>
+          <p data-split>I’ve always enjoyed creating things beyond technology. Sketching, painting and visual design have been part of my interests for as long as I can remember.</p>
+          <p data-split>Photography gives me another way to look at the world and capture details that might go unnoticed. I also enjoy video editing, art and craft, and getting lost in a good sci-fi movie.</p>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {principles.map((p, idx) => (
-            <div
-              key={idx}
-              className="p-6 rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--text-secondary)]/50 transition-all flex flex-col justify-between"
-            >
-              <div>
-                <h3 className="text-base font-bold text-[color:var(--text-primary)] mb-2">
-                  {p.title}
-                </h3>
-                <p className="text-xs text-[color:var(--text-secondary)] leading-relaxed mb-4">
-                  {p.desc}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-[color:var(--background)] border border-[color:var(--border)]/70 text-[11px] text-[color:var(--text-secondary)] font-mono">
-                <span className="text-[color:var(--text-primary)] font-bold">Proof:</span> {p.example}
-              </div>
-            </div>
+        <div className={s.gallery}>
+          {works.map((w) => (
+            <figure key={w.title} data-fade>
+              {w.kind === "strip" ? <LensCarousel slides={w.slides} /> : <Show {...w} />}
+              <figcaption data-split><strong>{w.title}</strong>{w.note}</figcaption>
+            </figure>
           ))}
         </div>
       </section>
 
-      {/* Skills Section (FlowingMenu) */}
-      <SkillsSection />
-
-      {/* Education & Academic Record */}
-      <section id="education" className="p-8 sm:p-10 rounded-[2.5rem] border border-[color:var(--border)] bg-[color:var(--surface)]">
-        <div className="flex items-center gap-3 mb-4">
-          <GraduationCap size={24} className="text-[color:var(--text-primary)]" />
-          <h2 className="text-2xl font-black text-[color:var(--text-primary)]">
-            Education &amp; Credentials
-          </h2>
+      <section className={s.road}>
+        <div className={s.head}>
+          <h2 className={s.big} data-split>There’s a lot<br /><em>more ahead.</em></h2>
+          <div className={s.copy}>
+            <p data-split>The next chapter begins at Hewlett Packard Enterprise. I’m looking forward to real-world engineering challenges, learning from experienced people and growing as an engineer.</p>
+            <p data-split>Along the way, I want to keep exploring research, deepen my understanding of AI and machine learning, and eventually pursue a master’s degree.</p>
+          </div>
         </div>
+        <ol>
+          {road.map(([m, y, what, where]) => (
+            <li key={what}>
+              <time data-split>{m} <strong>{y}</strong></time><h3 data-split>{what}</h3><p data-split>{where}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-          <div className="p-4 rounded-xl border border-[color:var(--border)] bg-[color:var(--background)]">
-            <span className="text-[color:var(--text-secondary)] block mb-1">Bachelor of Engineering</span>
-            <p className="text-sm font-bold text-[color:var(--text-primary)]">
-              Artificial Intelligence &amp; Machine Learning
-            </p>
-            <p className="text-[color:var(--text-secondary)] mt-0.5">
-              BMS College of Engineering (BMSCE), Bengaluru
-            </p>
-            <p className="mt-2 text-emerald-400 font-bold font-mono">
-              CGPA: 9.83 (Official Record)
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl border border-[color:var(--border)] bg-[color:var(--background)]">
-            <span className="text-[color:var(--text-secondary)] block mb-1">Pre-University &amp; Honors</span>
-            <p className="text-sm font-bold text-[color:var(--text-primary)]">
-              Pre-University Examination: 97.33% †
-            </p>
-            <p className="text-[color:var(--text-secondary)] mt-0.5">
-              HPE Career Preview Program Certificate of Appreciation †
-            </p>
-            <p className="mt-2 text-[color:var(--text-secondary)]">
-              Graduation: 2026
-            </p>
-          </div>
+      <section className={s.close}>
+        <h2 className={s.giant} data-split>Got something<br />interesting <em>in mind?</em></h2>
+        <div className={s.foot}>
+        <p data-split>I’m always up for interesting ideas, meaningful conversations and opportunities to create something worthwhile. If something here caught your attention, I’d love to hear from you.</p>
+        <nav>
+          {[["/contact", "Get in touch"], ["/work", "Explore my work"], ["/resume", "View my resume"]].map(([href, label]) => (
+            <div key={href} data-fade><Link href={href}><RollText>{label}</RollText><ArrowUpRight size={20} /></Link></div>
+          ))}
+        </nav>
         </div>
       </section>
     </div>
