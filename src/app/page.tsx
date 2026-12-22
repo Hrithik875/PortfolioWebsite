@@ -9,6 +9,7 @@ import GalleryLoader from "@/components/hero3d/GalleryLoader";
 const USE_HERO_3D = process.env.NEXT_PUBLIC_HERO_3D === "true";
 import { ScrollIndicator } from "@/components/about/ScrollIndicator";
 import { SkillsSection } from "@/components/skills/SkillsSection";
+import { ClosingSection } from "@/components/ClosingSection";
 
 /*
 // Commented out unused section imports per user request (only hero, about, skills, footer active on homepage):
@@ -93,6 +94,9 @@ export default function HomePage() {
       <div className="w-full pb-20 lg:pb-0">
         <SkillsSection />
       </div>
+
+      {/* Homepage ending: leads into the footer */}
+      <ClosingSection />
 
       {/*
         ────────────────────────────────────────────────────────────
