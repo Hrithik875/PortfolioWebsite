@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import RollText from "@/components/RollText";
+import { usePageTransition } from "@/components/PageTransition";
 
 export default function GlobalError({
   error,
@@ -14,7 +14,7 @@ export default function GlobalError({
     console.error("[GlobalError]", error?.message, error?.stack, error);
   }, [error]);
 
-  const router = useRouter();
+  const { navigate } = usePageTransition();
 
   return (
     <div className="w-full min-h-screen flex items-center justify-center px-6">
@@ -40,7 +40,7 @@ export default function GlobalError({
             <RollText>Try again</RollText>
           </button>
           <button
-            onClick={() => router.push("/")}
+            onClick={() => navigate("/")}
             className="px-6 py-3 rounded-full border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text-primary)] font-bold text-sm"
           >
             <RollText>Go home</RollText>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePageTransition } from "@/components/PageTransition";
 import { createPortal } from "react-dom";
 import { detectDark, findLeftPanel, snapRect } from "./workLeftPanel";
 
@@ -149,6 +150,7 @@ export default function IdeasPanel({ leftWidth = "41%" }: { leftWidth?: string }
   const [dark, setDark] = useState(false);
   const [m, setM] = useState<Metrics>(FALLBACK);
   const [run, setRun] = useState(false);
+  const { ready } = usePageTransition();
   const [covered, setCovered] = useState(false); // the info panel is fully opaque on top of us
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -327,11 +329,11 @@ export default function IdeasPanel({ leftWidth = "41%" }: { leftWidth?: string }
           {/* the darker band behind “I’VE BROUGHT TO” */}
           <div aria-hidden style={{ position: "absolute", left: 0, right: 0, top: L.band1, height: L.band2, backgroundColor: RED_DARK }} />
 
-          <RiseLine text="IDEAS" fs={L.fsBig} baseline={L.ideasBase} m={m} run={run} delay={d(0)} ls={BIG_LS} align="left" x={L.ideasX} />
-          <RiseLine text="I’VE" fs={L.fsMid} baseline={L.midBase(0)} m={m} run={run} delay={d(1)} ls={MID_LS} align="right" x={L.rightX} />
-          <RiseLine text="BROUGHT" fs={L.fsMid} baseline={L.midBase(1)} m={m} run={run} delay={d(2)} ls={MID_LS} align="right" x={L.rightX} />
-          <RiseLine text="TO" fs={L.fsMid} baseline={L.midBase(2)} m={m} run={run} delay={d(3)} ls={MID_LS} align="right" x={L.rightX} />
-          <RiseLine text="LIFE" fs={L.fsBig} baseline={L.lifeBase} m={m} run={run} delay={d(4)} ls={BIG_LS} align="right" x={L.rightX} />
+          <RiseLine text="IDEAS" fs={L.fsBig} baseline={L.ideasBase} m={m} run={run && ready} delay={d(0)} ls={BIG_LS} align="left" x={L.ideasX} />
+          <RiseLine text="I’VE" fs={L.fsMid} baseline={L.midBase(0)} m={m} run={run && ready} delay={d(1)} ls={MID_LS} align="right" x={L.rightX} />
+          <RiseLine text="BROUGHT" fs={L.fsMid} baseline={L.midBase(1)} m={m} run={run && ready} delay={d(2)} ls={MID_LS} align="right" x={L.rightX} />
+          <RiseLine text="TO" fs={L.fsMid} baseline={L.midBase(2)} m={m} run={run && ready} delay={d(3)} ls={MID_LS} align="right" x={L.rightX} />
+          <RiseLine text="LIFE" fs={L.fsBig} baseline={L.lifeBase} m={m} run={run && ready} delay={d(4)} ls={BIG_LS} align="right" x={L.rightX} />
         </>
       )}
     </div>,

@@ -10,6 +10,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PreventZoom } from "@/components/PreventZoom";
+import { PageTransition } from "@/components/PageTransition";
 import { Analytics } from '@vercel/analytics/next';
 
 export const viewport: Viewport = {
@@ -116,19 +117,21 @@ export default function RootLayout({
             <LenisProvider>
               {/* <GlobalBackgroundLoader /> */}
 
-              <Navbar />
+              <PageTransition>
+                <Navbar />
 
-              <div id="page-shell" className="flex-1 w-full flex flex-col relative">
-                <div id="page-content" className="flex-1 w-full flex flex-col relative">
-                  <main className="flex-1 w-full relative z-[1]">
-                    <ErrorBoundary>
-                      {children}
-                    </ErrorBoundary>
-                  </main>
+                <div id="page-shell" className="flex-1 w-full flex flex-col relative">
+                  <div id="page-content" className="flex-1 w-full flex flex-col relative">
+                    <main className="flex-1 w-full relative z-[1]">
+                      <ErrorBoundary>
+                        {children}
+                      </ErrorBoundary>
+                    </main>
 
-                  <Footer />
+                    <Footer />
+                  </div>
                 </div>
-              </div>
+              </PageTransition>
             </LenisProvider>
           </IntroProvider>
         </ThemeProvider>

@@ -1374,7 +1374,11 @@ export function Navbar() {
       setIsMobileMenuOpen(false);
     };
     el.addEventListener("click", onClick, true);
-    return () => el.removeEventListener("click", onClick, true);
+    el.dataset.menuOpen = "";
+    return () => {
+      delete el.dataset.menuOpen;
+      el.removeEventListener("click", onClick, true);
+    };
   }, [isMobileMenuOpen, menuMounted]);
 
   /* Freeze all window scroll/touch events on mobile when menu is open so page shell cannot shift */
@@ -1568,7 +1572,7 @@ export function Navbar() {
       {/* ═══ Mobile: header bar (logo left, theme + hamburger right).
           The glass lives on its own layer so it can fade out while the menu is open,
           and the content uses theme text color over the frosted liquid glass. ═══ */}
-      <div className="min-[1009px]:hidden fixed top-0 left-0 w-full z-[60] px-3 pt-3 pointer-events-none">
+      <div data-vt="nav-mobile" className="min-[1009px]:hidden fixed top-0 left-0 w-full z-[60] px-3 pt-3 pointer-events-none">
         <div
           ref={mobileBarRef}
           data-lg={glassTheme}
@@ -1693,7 +1697,7 @@ export function Navbar() {
       {/* ═══ Desktop: one liquid shape + GPU-moved content ═══ */}
       <div
         data-lg={glassTheme}
-        className="lg-ink hidden min-[1009px]:block fixed top-0 left-0 w-full z-50 pointer-events-none"
+        data-vt="nav-desktop" className="lg-ink hidden min-[1009px]:block fixed top-0 left-0 w-full z-50 pointer-events-none"
         style={{ height: CANVAS_H }}
       >
         {/* Liquid layer: pill + logo sphere + theme drop.

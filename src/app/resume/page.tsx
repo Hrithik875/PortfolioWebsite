@@ -23,6 +23,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Lenis from "lenis";
 import * as THREE from "three";
+import { usePageTransition } from "@/components/PageTransition";
 import { getFontFamily, whenFontsReady } from "@/lib/fonts-ready";
 
 /* ───────────────────────────── Content ───────────────────────────── */
@@ -1766,6 +1767,7 @@ export default function ResumePage() {
   const [theme, setTheme] = useState<ThemeName>("light");
   /** the headline load animation plays once; resize rebuilds draw the final state */
   const introPlayedRef = useRef(false);
+  const { ready } = usePageTransition();
 
   /* keep the DOM/CSS side (background, DOM headline, flat fallback) in sync */
   useIsoLayoutEffect(() => {
@@ -1778,7 +1780,7 @@ export default function ResumePage() {
     const stage = stageRef.current;
     const host = hostRef.current;
     const headline = headlineRef.current;
-    if (!section || !stage || !host || !headline) return;
+    if (!ready || !section || !stage || !host || !headline) return; // wait until the page has arrived
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       section.classList.add("rs-fallback");
@@ -1832,7 +1834,7 @@ export default function ResumePage() {
       teardown?.();
       teardown = null;
     };
-  }, []);
+  }, [ready]);
 
   return (
     <main className="rs-root" data-rs-theme={theme}>

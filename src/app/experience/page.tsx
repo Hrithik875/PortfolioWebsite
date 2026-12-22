@@ -20,6 +20,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { usePageTransition } from "@/components/PageTransition";
 import Lenis from "lenis";
 import * as THREE from "three";
 import { CheckCircle2 } from "lucide-react";
@@ -32,9 +33,10 @@ if (typeof window !== "undefined") {
 
 /* ───────────────────────────── Card stack tunables ───────────────────────────── */
 
-const CARD_Y_OFFSET = 5; // % of card height each stacked card peeks out below
-const CARD_SCALE_STEP = 0.075; // scale lost per stacked card
-const MAX_VISIBLE_DEPTH = 3; // how many cards are visible behind the active one
+const CARD_COUNT = EXPERIENCE_ITEMS.length;
+const MAX_VISIBLE_DEPTH = Math.max(CARD_COUNT - 1, 1); // every other card is visible behind the active one
+const CARD_Y_OFFSET = 15 / MAX_VISIBLE_DEPTH; // % of card height per card (15% total peek)
+const CARD_SCALE_STEP = 0.225 / MAX_VISIBLE_DEPTH; // scale lost per card (back card stays at 0.775)
 const SCROLL_PER_CARD = 1.5; // viewport heights of scroll per card
 const LAST_CARD_EXITS = true; // reference behaviour: last card also flies away. false = it stays parked.
 const LENIS_LERP = 0.08;
@@ -706,6 +708,7 @@ export default function ExperiencePage() {
 
   /** set once the headline's load animation has finished (or was skipped) */
   const introDoneRef = useRef(false);
+  const { ready } = usePageTransition();
   /** installed by the stack effect; plays the rise-up */
   const riseRef = useRef<(() => void) | null>(null);
   const markIntroDone = () => {
@@ -722,7 +725,7 @@ export default function ExperiencePage() {
   /* ── fixed WebGL headline ── */
   useEffect(() => {
     const bg = bgRef.current;
-    if (!bg) return;
+    if (!bg || !ready) return; // wait until the page has arrived
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       bg.classList.add("xp-fallback");
@@ -776,10 +779,12 @@ export default function ExperiencePage() {
       teardown?.();
       teardown = null;
     };
-  }, []);
+  }, [ready]);
+
 
   /* ── smooth scroll + sticky card stack ── */
   useIsoLayoutEffect(() => {
+    if (!ready) return;
     const stage = stageRef.current;
     if (!stage) return;
 
@@ -906,6 +911,7 @@ export default function ExperiencePage() {
         },
       });
 
+      ScrollTrigger.refresh();
       return () => {
         window.clearTimeout(failsafe);
         gsap.killTweensOf(cards);
@@ -920,7 +926,7 @@ export default function ExperiencePage() {
       gsap.ticker.lagSmoothing(500, 33);
       lenis?.destroy();
     };
-  }, []);
+  }, [ready]);
 
   const total = EXPERIENCE_ITEMS.length;
 
@@ -960,7 +966,7 @@ export default function ExperiencePage() {
                 className="xp-card"
                 style={{
                   zIndex: total - idx,
-                  background: `var(--xp-c${(idx % 4) + 1})`,
+                  background: `var(--xp-c${(idx % 7) + 1})`,
                 }}
               >
                 <div className="flex h-full min-h-0 flex-col justify-start gap-4 p-5 sm:p-7 lg:gap-0 lg:p-10 [--xp-tile:clamp(6rem,20svh,12rem)]">
@@ -1052,10 +1058,13 @@ html.lenis, html.lenis body { height: auto; }
   --xp-ink: ${THEMES.light.ink};
 
   /* card colours */
-  --xp-c1: #3d2fa9;
-  --xp-c2: #ff7722;
-  --xp-c3: #ff3d33;
-  --xp-c4: #785f47;
+  --xp-c1: #e5352c;
+  --xp-c2: #e8651a;
+  --xp-c3: #3a2b9e;
+  --xp-c4: #8f3099ff;
+  --xp-c5: #1e8bacff;
+  --xp-c6: #114c7cff;
+  --xp-c7: #4e9442ff;
   --xp-edge: rgba(255, 255, 255, 0.12);
   --xp-shadow: rgba(0, 0, 0, 0.35);
 
@@ -1074,10 +1083,13 @@ html.lenis, html.lenis body { height: auto; }
 .xp-root[data-xp-theme="dark"] {
   --xp-bg: ${THEMES.dark.bg};
   --xp-ink: ${THEMES.dark.ink};
-  --xp-c1: #3a2b9e;
+  --xp-c1: #e5352c;
   --xp-c2: #e8651a;
-  --xp-c3: #e5352c;
-  --xp-c4: #6b5440;
+  --xp-c3: #3a2b9e;
+  --xp-c4: #8f3099ff;
+  --xp-c5: #1e8bacff;
+  --xp-c6: #114c7cff;
+  --xp-c7: #4e9442ff;
   --xp-edge: rgba(255, 255, 255, 0.14);
   --xp-shadow: rgba(0, 0, 0, 0.6);
 }

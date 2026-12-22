@@ -1,0 +1,24 @@
+/* Scoped to page changes, so the theme-switch transition is unaffected */
+html[data-page-vt]::view-transition { background: var(--background); pointer-events: none; }
+
+/* Glide: both pages stay opaque, so their text never blends together */
+html[data-page-vt]::view-transition-old(root) {
+  animation: page-under 1100ms cubic-bezier(0.76, 0, 0.24, 1) both;
+  mix-blend-mode: normal;
+}
+html[data-page-vt]::view-transition-new(root) {
+  z-index: 1;
+  animation: page-over 1100ms cubic-bezier(0.76, 0, 0.24, 1) both;
+  mix-blend-mode: normal;
+  box-shadow: 0 -24px 60px rgb(0 0 0 / 0.25);
+}
+@keyframes page-under { to { transform: translateY(-28%); filter: brightness(0.45); } }
+@keyframes page-over { from { transform: translateY(100%); } }
+
+/* Keep the navbar still while the page moves beneath it */
+html[data-page-vt] [data-vt="nav-desktop"] { view-transition-name: nav-desktop; }
+html[data-page-vt] [data-vt="nav-mobile"] { view-transition-name: nav-mobile; }
+html[data-page-vt]::view-transition-old(nav-desktop),
+html[data-page-vt]::view-transition-old(nav-mobile) { display: none; }
+html[data-page-vt]::view-transition-new(nav-desktop),
+html[data-page-vt]::view-transition-new(nav-mobile) { animation: none; }
