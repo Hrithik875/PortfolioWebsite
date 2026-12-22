@@ -411,7 +411,7 @@ async function buildHeadline(
   const compact = window.matchMedia(COMPACT_QUERY).matches;
   const vw = stage.clientWidth;
   const vh = stage.clientHeight;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
   /* rows + font size */
   const rows = compact ? HEADLINE_ROWS.flat() : HEADLINE_ROWS.map((r) => r.join(" "));
@@ -582,6 +582,7 @@ async function buildHeadline(
     return Math.sign(v) * Math.pow(n, HOVER_CURVE) * hoverRefSplit;
   };
 
+  const touchDevice = window.matchMedia("(pointer: coarse)").matches;
   let prevScroll = window.scrollY;
   let velocity = 0;
   let lastK = NaN;
@@ -640,9 +641,17 @@ async function buildHeadline(
     if (Math.abs(hvx) < 0.02 && vecX === 0) hvx = 0;
     if (Math.abs(hvy) < 0.02 && vecY === 0) hvy = 0;
 
+    /* on touch devices, stop redrawing once the cards cover the headline */
+    const covered = touchDevice && sy > vh * 0.5;
+    if (covered) {
+      k = 0;
+      hvx = 0;
+      hvy = 0;
+    }
+
     let psx = lastPSX;
     let psy = lastPSY;
-    if (pointerOn || hvx !== 0 || hvy !== 0) {
+    if (!covered && (pointerOn || hvx !== 0 || hvy !== 0)) {
       const rect = stage.getBoundingClientRect();
       psx = pointerX - rect.left;
       psy = pointerY - rect.top;
@@ -704,6 +713,7 @@ export default function ExperiencePage() {
   const rootRef = useRef<HTMLElement | null>(null);
   const bgRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
   const [theme, setTheme] = useState<ThemeName>("light");
 
   /** set once the headline's load animation has finished (or was skipped) */
@@ -786,7 +796,8 @@ export default function ExperiencePage() {
   useIsoLayoutEffect(() => {
     if (!ready) return;
     const stage = stageRef.current;
-    if (!stage) return;
+    const track = trackRef.current;
+    if (!stage || !track) return;
 
     rootRef.current?.classList.add("xp-ready"); // reveal the cards now that their transforms are about to be set
     ScrollTrigger.config({ ignoreMobileResize: true });
@@ -874,13 +885,12 @@ export default function ExperiencePage() {
       if (introDoneRef.current) rise(); // headline already finished (e.g. effect re-ran)
 
       ScrollTrigger.create({
-        trigger: stage,
+        // CSS `position: sticky` holds the stage (in step with native touch scrolling);
+        // ScrollTrigger only reads the progress through the track.
+        trigger: track,
         start: "top top",
-        end: () => `+=${window.innerHeight * total * SCROLL_PER_CARD}`,
-        pin: true,
-        pinSpacing: true,
+        end: () => `+=${track.offsetHeight - stage.offsetHeight}`,
         scrub: true,
-        anticipatePin: 1,
         invalidateOnRefresh: true,
         onUpdate: (self) => {
           const progress = self.progress;
@@ -956,7 +966,8 @@ export default function ExperiencePage() {
         {/* Lets the stack start low on the first screen, then scroll up to the centre */}
         <div className="xp-lead" aria-hidden="true" />
 
-        {/* Pinned stage */}
+        {/* Scroll distance for the sticky stage */}
+        <div ref={trackRef} className="xp-track">
         <section ref={stageRef} className="xp-stage" aria-label="Experience">
           {EXPERIENCE_ITEMS.map((item, idx) => {
             const media = EXPERIENCE_MEDIA[item.id];
@@ -992,7 +1003,7 @@ export default function ExperiencePage() {
                     <p className="mt-2 text-sm sm:text-base font-semibold text-white/85">
                       {item.subheading}
                     </p>
-                    <p className="mt-3 text-[clamp(0.78rem,1.05vw,1rem)] max-lg:text-[clamp(0.95rem,2.4vw,1.0625rem)] leading-relaxed font-normal text-white/70 line-clamp-3 sm:line-clamp-4 lg:line-clamp-5">
+                    <p className="mt-3 text-[clamp(0.78rem,1.05vw,1rem)] max-lg:text-[clamp(0.85rem,2.2vw,0.95rem)] leading-relaxed font-normal text-white/70 line-clamp-3 sm:line-clamp-4 lg:line-clamp-5">
                       {item.description}
                     </p>
                   </div>
@@ -1006,7 +1017,7 @@ export default function ExperiencePage() {
                         {item.highlights.slice(0, 3).map((h, i) => (
                           <div
                             key={i}
-                            className="flex items-start gap-2.5 text-[13.5px] sm:text-sm lg:text-sm text-white/80"
+                            className="flex items-start gap-2.5 text-[12.5px] sm:text-[13px] lg:text-sm text-white/80"
                           >
                             <CheckCircle2 size={14} className="shrink-0 mt-0.5 lg:mt-[3px] text-white/70" />
                             <span className="min-w-0">{h}</span>
@@ -1038,6 +1049,7 @@ export default function ExperiencePage() {
             );
           })}
         </section>
+        </div>
 
         {/* Breathing room once the last card has left, so the headline is fully revealed */}
         <div className="xp-tail" aria-hidden="true" />
@@ -1148,10 +1160,13 @@ html.lenis, html.lenis body { height: auto; }
 .xp-lead { height: calc(var(--xp-start) - var(--xp-card-top) + var(--xp-card-h) / 2); }
 .xp-tail { height: 35svh; }
 
+.xp-track { height: calc(100lvh + ${CARD_COUNT * SCROLL_PER_CARD * 100}svh); }
+
 .xp-stage {
-  position: relative;
+  position: sticky;
+  top: 0;
   width: 100%;
-  height: 100svh;
+  height: 100lvh; /* large viewport: no gap when the mobile address bar hides */
   overflow: hidden;
   perspective: 850px;
 }
@@ -1194,7 +1209,9 @@ html.lenis, html.lenis body { height: auto; }
 /* No-motion fallback: plain stacked list, no pinning */
 @media (prefers-reduced-motion: reduce) {
   .xp-lead { height: 40svh; }
+  .xp-track { height: auto; }
   .xp-stage {
+    position: relative;
     height: auto;
     perspective: none;
     overflow: visible;
