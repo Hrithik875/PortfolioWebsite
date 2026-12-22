@@ -26,7 +26,7 @@ export const about: AboutData = {
   paragraph:
     "I'm Hrithik, an aspiring engineer and curious creator based in Bengaluru. Studying AI and Machine Learning, I enjoy blending technology and creativity to turn ideas into meaningful experiences.",
 
-  info: { label: "INFO", href: "#about" },
+  info: { label: "INFO", href: "/about" },
   image: { src: "/images/about-portrait.webp", alt: "Hrithik M — AI/ML Engineer" },
 };
 

@@ -6,8 +6,9 @@ import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import RollText from "@/components/RollText";
 import s from "./about.module.css";
-import { useTextReveal } from "./useTextReveal";
+import { useTextReveal } from "../../lib/useTextReveal";
 import LensCarousel from "./LensCarousel";
+import { fit, useRatios } from "./fit";
 
 const principles = [
   ["Understand deeply", "Get to the root of the problem."],
@@ -15,14 +16,20 @@ const principles = [
   ["Sweat the details", "The little things matter too."],
   ["Give it my best", "No task is too small."],
 ];
-const slide = (n: number) =>
-  `url("/about/img${n}.webp") center / cover no-repeat`;
+const slide = (dir: string) => (n: number) =>
+  `url("/about/${dir ? `${dir}/` : ""}img${n}.webp") center / cover no-repeat`;
+const range = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
 
 const works = [
-  { title: "The sketchbook", note: "Sketches and drawings", kind: "wipe", slides: [1, 2, 3, 4, 5, 6].map(slide) },
-  { title: "The canvas", note: "Paintings and artwork", kind: "flow", slides: [7, 8, 9, 10, 11, 12, 13].map(slide) },
-  { title: "Through my lens", note: "Photography and perspectives", kind: "strip", slides: [14, 15, 16, 17, 18, 19].map(slide) },
-  { title: "Behind the edits", note: "Video editing and visual experiments", kind: "still", slides: ["#6b5140"] },
+  { title: "Through my lens", note: "Photography & perspectives", kind: "wipe", slides: range(19).map(slide("")) },
+  { title: "The canvas", note: "Painting & visual design", kind: "flow", slides: range(12).map(slide("paintings")) },
+  { title: "The sketchbook", note: "Sketches & drawings", kind: "strip", slides: range(15).map(slide("sketches")) },
+  {
+    title: "Behind the edits",
+    note: "Video editing",
+    kind: "still",
+    slides: ["/about/video_edits/vid1.mp4", "/about/video_edits/vid2.mp4"],
+  },
 ];
 const road = [
   ["February", "2027", "Software Engineering Internship", "Hewlett Packard Enterprise"],
@@ -34,6 +41,9 @@ const PORTRAIT_OVERLAY = true;
 
 // time between slides, in ms
 const DELAY: Record<string, number> = { wipe: 2200, flow: 2000 };
+const GAP = 3; // space between canvas cards, as % of box width
+const SIDE = 0.88; // scale of side cards (same as --k in the CSS)
+const NONE: string[] = [];
 
 // Builds a soft gradient from an image's colours (runs once per image)
 function tint(img: HTMLImageElement) {
@@ -68,17 +78,40 @@ function Show({ title, kind, slides }: (typeof works)[number]) {
   const box = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
   const [tints, setTints] = useState<Record<number, string>>({});
+  const [seen, setSeen] = useState(false);
+  const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
   const n = slides.length;
-  const half = Math.floor(n / 2);
+  const isVideo = kind === "still" && slides.some((x) => /\.mp4$/i.test(x));
+  const ratios = useRatios(kind === "flow" ? slides : NONE);
+  const cards = kind === "flow" ? fit(ratios, n, i, GAP, SIDE) : null;
 
   useEffect(() => {
-    if (n < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let seen = false;
-    const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting));
-    io.observe(box.current!);
-    const t = setInterval(() => seen && setI((v) => (v + 1) % n), DELAY[kind]);
-    return () => { clearInterval(t); io.disconnect(); };
-  }, [n, kind]);
+    const el = box.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (isVideo || n < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!seen) return;
+    const t = setInterval(() => setI((v) => (v + 1) % n), DELAY[kind]);
+    return () => clearInterval(t);
+  }, [isVideo, n, kind, seen]);
+
+  useEffect(() => {
+    if (!isVideo) return;
+    videoRefs.current.forEach((v, k) => {
+      if (!v) return;
+      if (k === i && seen) {
+        v.currentTime = 0;
+        v.play().catch(() => {});
+      } else {
+        v.pause();
+      }
+    });
+  }, [isVideo, i, seen]);
 
   useEffect(() => {
     if (kind !== "flow") return;
@@ -98,23 +131,38 @@ function Show({ title, kind, slides }: (typeof works)[number]) {
       {kind === "flow" && slides.map((bg, k) => (
         <div key={bg} className={s.tint} data-s={stateOf(k)} style={{ background: tints[k] }} />
       ))}
-      {slides.map((bg, k) => {
-        // centred range, so cards only wrap around while off-screen
-        const o = ((k - i + n + half) % n) - half;
-        const label = `${title} ${k + 1}`;
-        return (
+      {slides.map((bg, k) =>
+        /\.mp4$/i.test(bg) ? (
+          <div
+            key={bg}
+            className={s.slide}
+            style={{ opacity: k === i ? 1 : 0, transition: "opacity 0.6s ease", background: "#000" }}
+          >
+            <video
+              ref={(el) => { videoRefs.current[k] = el; }}
+              src={bg}
+              poster={bg.replace(/\.mp4$/i, ".poster.webp")}
+              muted
+              playsInline
+              loop={n === 1}
+              preload="metadata"
+              onEnded={() => n > 1 && setI((v) => (v + 1) % n)}
+              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+            />
+          </div>
+        ) : (
           <div
             key={bg}
             className={s.slide}
             data-s={stateOf(k)}
-            data-o={o}
-            data-jump={o === n - 1 - half ? "" : undefined}
-            style={{ background: bg, "--o": o } as React.CSSProperties}
+            data-o={cards?.[k].o}
+            data-jump={cards?.[k].jump ? "" : undefined}
+            style={{ ...cards?.[k].style, background: bg }}
           >
-            {!bg.startsWith("url(") && <span>{label}</span>}
+            {!bg.startsWith("url(") && <span>{`${title} ${k + 1}`}</span>}
           </div>
-        );
-      })}
+        )
+      )}
     </div>
   );
 }

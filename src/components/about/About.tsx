@@ -1,11 +1,13 @@
 "use client";
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { about, T } from "@/lib/aboutContent";
 import { buildWords, groupByLine } from "@/lib/splitWords";
 import RollText from "@/components/RollText";
+import { usePageTransition } from "@/components/PageTransition";
 import HalftoneReveal, { type HalftoneRevealHandle } from "@/components/HalftoneReveal/HalftoneReveal";
 import s from "./About.module.css";
 
@@ -69,6 +71,7 @@ export function About() {
   const textBlock = useRef<HTMLDivElement>(null);
   const paraRef = useRef<HTMLParagraphElement>(null);
   const [playHalftone, setPlayHalftone] = useState(false);
+  const { ready } = usePageTransition();
 
   const currentTheme = useSyncExternalStore(
     (onStoreChange) => {
@@ -107,6 +110,7 @@ export function About() {
 
   useGSAP(
     () => {
+      if (!ready) return;
       // Reduced motion: CSS shows the static, fully revealed layout.
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
@@ -440,11 +444,13 @@ export function About() {
         buildParagraph();
       };
       buildAll();
+      ScrollTrigger.refresh();
 
       let alive = true;
       document.fonts?.ready.then(() => {
         if (!alive) return;
         buildAll();
+      ScrollTrigger.refresh();
         ScrollTrigger.refresh();
       });
       let lastW = head.offsetWidth;
@@ -452,6 +458,7 @@ export function About() {
         if (Math.abs(head.offsetWidth - lastW) > 1) {
           lastW = head.offsetWidth;
           buildAll();
+      ScrollTrigger.refresh();
           ScrollTrigger.refresh();
         }
       });
@@ -471,7 +478,7 @@ export function About() {
         delete paraEl.dataset.reveal;
       };
     },
-    { scope: root }
+    { scope: root, dependencies: [ready] }
   );
 
   const cssVars = {
@@ -512,7 +519,7 @@ export function About() {
 
         <div ref={textBlock} className={s.textBlock}>
           <p ref={paraRef} className={s.paragraph}>{about.paragraph}</p>
-          <a href={about.info.href} className={s.info}><RollText>{about.info.label}</RollText></a>
+          <Link href={about.info.href} className={s.info}><RollText>{about.info.label}</RollText></Link>
         </div>
       </div>
 

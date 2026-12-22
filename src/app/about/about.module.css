@@ -49,16 +49,15 @@
 @keyframes rise{from{transform:translateY(40%)}to{transform:translateY(0)}}
 @keyframes lift{from{transform:translateY(0)}to{transform:translateY(-20%)}}
 /* flow: card carousel over a colour-matched gradient */
-.flow{--t:1.05s;--ease:cubic-bezier(.56,0,0,1);background:#3b3431}
+.flow{--t:1.05s;--ease:cubic-bezier(.56,0,0,1);background:#3b3431;container-type:inline-size}
 .tint{position:absolute;inset:0;opacity:0}
 .tint[data-s=prev]{opacity:1}
 .tint[data-s=on]{opacity:1;z-index:1;transition:opacity var(--t) ease-in-out}
-.flow .slide{--k:.88;inset:23% 22%;z-index:2;border-radius:8px;box-shadow:0 14px 30px rgb(0 0 0/.25);transform:translate3d(calc(var(--o)*98%),0,0) scale(var(--k));transition:transform var(--t) var(--ease);will-change:transform;backface-visibility:hidden}
+.flow .slide{--k:.88;inset:auto;top:50%;left:50%;z-index:2;border-radius:8px;box-shadow:0 14px 30px rgb(0 0 0/.25);transform:translate3d(var(--x),0,0) scale(var(--k));transition:transform var(--t) var(--ease);will-change:transform;backface-visibility:hidden}
 .flow [data-o="0"]{--k:1}
 .flow [data-jump]{transition:none}
 .flow .slide::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#000;opacity:.32;transition:opacity var(--t) var(--ease)}
 .flow [data-o="0"]::after{opacity:0}
-.flow span{right:26%;font-size:.9rem}
 .head{display:grid;grid-template-columns:1.2fr 1fr;gap:4vw;align-items:last baseline}
 .head .copy p:last-child{margin:0}
 .road ol{list-style:none;padding:0;margin:7rem 0 0;border-top:1px solid var(--border)}

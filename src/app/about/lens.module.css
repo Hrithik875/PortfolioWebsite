@@ -5,11 +5,13 @@
   border-radius: 8px;
   isolation: isolate;
   background: #eae0dc;
+  container-type: inline-size;
 }
 
 .card {
   position: absolute;
-  inset: 21% 19%;
+  top: 50%;
+  left: 50%;
   border-radius: 8px;
   transition-duration: 1.7s;
   /* slow start, fast middle, very long soft landing */
