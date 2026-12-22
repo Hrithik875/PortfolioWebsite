@@ -279,7 +279,7 @@ export function About() {
                 duration: PORTRAIT_EXIT_S,
                 delay: PORTRAIT_EXIT_DELAY_S,
                 ease: "sine.inOut",
-                overwrite: true,
+                overwrite: "auto", // not `true`: that also kills the scrubbed travel tween on wrapEl
                 onUpdate: applyCap,
                 onComplete: () => { exitTween = null; },
               });

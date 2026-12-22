@@ -782,6 +782,8 @@ function FlowingMenu({
     const loop = engine.current;
     return () => {
       cancelAnimationFrame(loop.raf);
+      // Forget the cancelled frame, or kick() thinks a loop is still running.
+      loop.raf = 0;
       if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
     };
   }, []);
