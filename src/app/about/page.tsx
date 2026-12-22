@@ -169,17 +169,9 @@ function Show({ title, kind, slides }: (typeof works)[number]) {
 
 export default function AboutPage() {
   const root = useRef<HTMLDivElement>(null);
+  // touch screens: the tapped row stays filled; tap it again to clear
+  const [active, setActive] = useState<number | null>(null);
 
-  useEffect(() => {
-    const el = root.current!;
-    // Touch screens: the row crossing mid-screen fills in
-    const mid = new IntersectionObserver(
-      (es) => es.forEach((e) => e.target.toggleAttribute("data-on", e.isIntersecting)),
-      { rootMargin: "-50% 0px -49% 0px" }
-    );
-    el.querySelectorAll("[data-row]").forEach((n) => mid.observe(n));
-    return () => mid.disconnect();
-  }, []);
 
   useTextReveal(root);
 
@@ -216,7 +208,7 @@ export default function AboutPage() {
         </div>
         <ul className={s.rows}>
           {principles.map(([t, d], k) => (
-            <li key={t} data-row>
+            <li key={t} data-on={active === k ? "" : undefined} onClick={() => setActive((v) => (v === k ? null : k))}>
               {[false, true].map((fill) => (
                 <div key={String(fill)} className={fill ? s.fill : s.row} aria-hidden={fill}>
                   <small data-split={fill ? undefined : ""}>0{k + 1}</small>

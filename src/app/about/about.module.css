@@ -77,7 +77,11 @@
 .rows li:hover .fill{clip-path:inset(0)}
 .close a:hover svg{transform:translate(3px,-3px)}
 }
-@media (hover:none){.rows li[data-on] .fill{clip-path:inset(0)}}
+@media (hover:none){
+.rows li{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.fill{transition-duration:.45s}
+.rows li[data-on] .fill{clip-path:inset(0)}
+}
 @media (max-width:860px){
 .intro,.creative,.head,.road li,.foot{grid-template-columns:1fr;gap:1rem}
 .panel{position:static}
