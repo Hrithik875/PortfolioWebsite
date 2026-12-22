@@ -163,18 +163,24 @@ export default function Avatar({ start, progress, onArrive, layer, bg, onMissCli
       });
       const geo = lensShape();
       glasses.children.filter((c) => c.name === 'HeroLens').forEach((c) => glasses.remove(c));
-      const lenses = [1, -1].map((side) => {
+      // the second mesh of each pair is a backing: slightly smaller and shifted, so its triangle edges never line
+      // up with the front one. Any hairline seam in the front lens (seen on phones) then shows lens, not frame
+      const make = (side: number, backing: boolean) => {
         const lens = new THREE.Mesh(geo, lensMat);
+        const k = backing ? 0.96 : 1;
         lens.name = 'HeroLens';
         lens.frustumCulled = false;
         lens.matrixAutoUpdate = false;
         lens.matrix.compose(
-          new THREE.Vector3(mid.x + side * SIDE * dim.x * 0.245, mid.y, base.lensBox.max.z + dim.x * 0.004),
-          new THREE.Quaternion(), new THREE.Vector3(hw, hh, 1),
+          new THREE.Vector3(mid.x + side * SIDE * dim.x * 0.245, mid.y + (backing ? hh * 0.02 : 0),
+            base.lensBox.max.z + dim.x * (backing ? 0.002 : 0.004)),
+          new THREE.Quaternion(), new THREE.Vector3(hw * k, hh * k, 1),
         ).premultiply(base.world.clone().invert());
         glasses.add(lens);
         return lens;
-      });
+      };
+      const lenses = [1, -1].map((side) => make(side, false));
+      [1, -1].forEach((side) => make(side, true));
       return { lenses, lensMat };
     })();
     const { lenses, lensMat } = scene.userData.heroLens as { lenses: THREE.Mesh[]; lensMat: THREE.ShaderMaterial };
