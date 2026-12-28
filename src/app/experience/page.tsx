@@ -980,10 +980,10 @@ export default function ExperiencePage() {
                   background: `var(--xp-c${(idx % 7) + 1})`,
                 }}
               >
-                <div className="flex h-full min-h-0 flex-col justify-start gap-4 p-5 sm:p-7 lg:gap-0 lg:p-10 [--xp-tile:clamp(6rem,20svh,12rem)]">
+                <div className="flex h-full min-h-0 flex-col justify-start gap-4 p-5 sm:p-7 lg:gap-0 lg:p-[clamp(1.25rem,4.2svh,2.5rem)] [--xp-tile:clamp(6rem,20svh,12rem)]">
                   {/* Top: meta + title + description (full width on desktop) */}
                   <div className="min-h-0 shrink-0">
-                    <div className="flex items-start justify-between gap-4 mb-4 lg:mb-6">
+                    <div className="flex items-start justify-between gap-4 mb-4 lg:mb-[clamp(0.5rem,2.4svh,1.5rem)]">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                         <span className="text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full bg-white/15 text-white">
                           {item.type}
@@ -997,13 +997,13 @@ export default function ExperiencePage() {
                       </span>
                     </div>
 
-                    <h2 className="text-[clamp(1.6rem,3.6vw,3.5rem)] font-black leading-[0.98] tracking-tight text-white max-w-[20ch] lg:max-w-[24ch]">
+                    <h2 className="text-[clamp(1.5rem,min(3.6vw,6svh),3.5rem)] font-black leading-[0.98] tracking-tight text-white max-w-[20ch] lg:max-w-[24ch]">
                       {item.engagement}
                     </h2>
                     <p className="mt-2 text-sm sm:text-base font-semibold text-white/85">
                       {item.subheading}
                     </p>
-                    <p className="mt-3 text-[clamp(0.78rem,1.05vw,1rem)] max-lg:text-[clamp(0.85rem,2.2vw,0.95rem)] leading-relaxed font-normal text-white/70 line-clamp-3 sm:line-clamp-4 lg:line-clamp-5">
+                    <p className="mt-3 text-[clamp(0.78rem,min(1.05vw,1.9svh),1rem)] max-lg:text-[clamp(0.85rem,2.2vw,0.95rem)] leading-relaxed font-normal text-white/70 line-clamp-3 sm:line-clamp-4 lg:line-clamp-5 lg:[@media(max-height:760px)]:line-clamp-3">
                       {item.description}
                     </p>
                   </div>
@@ -1012,7 +1012,7 @@ export default function ExperiencePage() {
                       highlights flow right under the description with a fixed gap (so they follow its
                       length), and the image is anchored bottom-right. */}
                   <div className="flex min-h-0 flex-1 flex-col gap-4 max-lg:mt-1 lg:contents">
-                    <div className="space-y-3 max-lg:shrink-0 lg:mt-5 lg:max-w-[calc(100%_-_1.5_*_var(--xp-tile)_-_2.5rem)]">
+                    <div className="space-y-3 max-lg:shrink-0 lg:mt-[clamp(0.5rem,2svh,1.25rem)] lg:max-w-[calc(100%_-_1.5_*_var(--xp-tile)_-_2.5rem)]">
                       <div className="space-y-1.5">
                         {item.highlights.slice(0, 3).map((h, i) => (
                           <div
@@ -1188,6 +1188,13 @@ html.lenis, html.lenis body { height: auto; }
   box-shadow:
     inset 0 1px 0 var(--xp-edge),
     0 30px 60px -30px var(--xp-shadow);
+}
+
+@media (min-width: 1024px) and (max-height: 820px) {
+  .xp-root {
+    --xp-card-top: 52svh;
+    --xp-card-h: clamp(26rem, 68svh, 40rem);
+  }
 }
 
 @media (max-width: 1023px) {

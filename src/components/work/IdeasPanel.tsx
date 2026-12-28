@@ -278,7 +278,7 @@ export default function IdeasPanel({ leftWidth = "41%" }: { leftWidth?: string }
   /* layout, from the picture's measurements */
   const L = useMemo(() => {
     if (!rect) return null;
-    const u = rect.w / REF_W;
+    const u = Math.min(rect.w / REF_W, rect.h / 640);
     const fsBig = clampN((100 * (IDEAS_INK_W * u)) / Math.max(1, m.inkW), 12, 600);
     const fsMid = fsBig * MID_RATIO;
     const band1 = Math.max(0, (rect.h - BAND2_H * u) * BAND1_SHARE);

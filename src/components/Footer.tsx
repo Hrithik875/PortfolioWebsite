@@ -161,7 +161,7 @@ function FooterContent() {
     <footer
       ref={footerRef}
       style={{ fontFamily: NOHEMI }}
-      className="relative z-[1] w-full overflow-hidden flex flex-col justify-between md:h-[100svh] bg-[rgb(var(--about-rgb))] text-[color:var(--text-primary)]"
+      className="relative z-[1] w-full overflow-hidden flex flex-col justify-between md:min-h-[100svh] bg-[rgb(var(--about-rgb))] text-[color:var(--text-primary)]"
     >
       {/* Background image (desktop / mobile) with parallax */}
       <m.div

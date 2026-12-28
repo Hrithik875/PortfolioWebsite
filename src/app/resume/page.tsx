@@ -1141,6 +1141,13 @@ async function build(
       (ANTON_CAP_BOTTOM_IN_LINE - ANTON_CAP_TOP_IN_LINE);
     const fsByHeight = ((C_HEADLINE_BOTTOM_LIMIT - C_HEADLINE_FIRST_CAP_TOP) * vh) / span;
     fs = Math.min(fs, fsByHeight);
+  } else {
+    // desktop: after the full scroll shift, the last line must still be on screen
+    const span =
+      (hlRows.length - 1) * HEADLINE_LINE_HEIGHT +
+      (ANTON_CAP_BOTTOM_IN_LINE - ANTON_CAP_TOP_IN_LINE);
+    const fsByHeight = ((SHIFT_AT_END + 0.97 - HEADLINE_FIRST_CAP_TOP) * vh) / span;
+    fs = Math.min(fs, fsByHeight);
   }
 
   const hlY0 = HEADLINE_FIRST_CAP_TOP * vh - ANTON_CAP_TOP_IN_LINE * fs;
