@@ -79,7 +79,8 @@ export default function ScrambleText({
 
   let gi = 0;
   return (
-    <span className={className} style={style} aria-label={text}>
+    <span className={className} style={style}>
+      <span className="sr-only">{text}</span>
       {words.map((w, wi) => (
         <React.Fragment key={wi}>
           <span aria-hidden style={{ display: "inline-block", whiteSpace: "nowrap" }}>

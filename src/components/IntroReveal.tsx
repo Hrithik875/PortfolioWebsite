@@ -352,7 +352,9 @@ export function IntroReveal({ introOnly = false }: { introOnly?: boolean } = {})
             }
             // Apply is-done before setIsFinished triggers gsapCtx.revert() so
             // .intro-reveal.is-done .card-title-2 .char span holds y: 0% with zero flicker.
-            root.classList.add("is-done");
+            // Not in intro-only mode: the overlay unmounts instead, and switching it to the in-flow
+            // "is-done" box first would push the page down one screen for a frame (layout shift).
+            if (!introOnly) root.classList.add("is-done");
             // Unmount preloader, unlock scroll, notify app
             setIsFinished(true);
             setIntroDone(true);

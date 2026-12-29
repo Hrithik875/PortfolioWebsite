@@ -1062,7 +1062,7 @@ async function build(
   /* ── theme (live) ── */
   let themeName: ThemeName = detectTheme();
   let theme: Theme = THEMES[themeName];
-  let logoImg = themeName === "dark" ? logoDarkImg : logoLightImg;
+  const logoImg = themeName === "dark" ? logoDarkImg : logoLightImg;
 
   /* ── geometry of the whole sequence ── */
   const compact = window.matchMedia(COMPACT_QUERY).matches;
@@ -1878,11 +1878,15 @@ export default function ResumePage() {
           <div className="rs-flat-logo-wrap">
             <img
               src={LOGO_DARK_SRC}
+              width={72}
+              height={72}
               alt="Hrithik HM Logo"
               className="rs-flat-logo rs-logo-dark"
             />
             <img
               src={LOGO_LIGHT_SRC}
+              width={72}
+              height={72}
               alt="Hrithik HM Logo"
               className="rs-flat-logo rs-logo-light"
             />

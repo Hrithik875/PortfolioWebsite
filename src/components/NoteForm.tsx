@@ -116,7 +116,7 @@ const FIXES = `
 .ct.ct .ct-open-mail > span, .ct.ct .ct-open-mail svg { display:block; line-height:1; }
 .ct.ct .ct-send { justify-content:center; height:3.6rem; padding:0 1.5rem; border-radius:999px; line-height:1; }
 .ct.ct .ct-send:disabled { opacity:.6; cursor:wait; }
-.ct .ct-empty { color:var(--text-secondary); opacity:.78; border-bottom:1px solid var(--rule); }
+.ct .ct-empty { color:var(--text-secondary); opacity:.9; border-bottom:1px solid var(--rule); }
 .ct .ct-error { margin-top:.75rem; color:var(--red); font-size:.85rem; }
 .ct-sent { padding:2rem 0; text-align:center; animation:ct-arrive .4s var(--out) both; }
 .ct-sent svg { display:block; width:4rem; height:4rem; margin:0 auto 1rem; fill:var(--red); }

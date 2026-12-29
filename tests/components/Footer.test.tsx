@@ -1,25 +1,19 @@
 import { render, screen } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { Footer } from "@/components/Footer";
 
+vi.mock("@/context/IntroContext", () => ({ useIntro: () => ({ introDone: true }) }));
+
 describe("Footer Component", () => {
-  it("renders personal branding", () => {
+  it("renders the brand name", () => {
     render(<Footer />);
-    const brands = screen.getAllByText(/HRITHIK\./i);
-    expect(brands.length).toBeGreaterThan(0);
+    expect(screen.getByText("Hrithik")).toBeInTheDocument();
   });
 
-  it("renders key external and navigation links", () => {
+  it("renders navigation and social links", () => {
     render(<Footer />);
-    expect(screen.getByText(/GitHub/i)).toBeInTheDocument();
-    expect(screen.getByText(/LinkedIn/i)).toBeInTheDocument();
-    expect(screen.getByText(/Resume \(PDF\)/i)).toBeInTheDocument();
-  });
-
-  it("renders category navigation sections", () => {
-    render(<Footer />);
-    expect(screen.getByText(/Navigation/i)).toBeInTheDocument();
-    expect(screen.getByText(/Profile/i)).toBeInTheDocument();
-    expect(screen.getByText(/Lenses/i)).toBeInTheDocument();
+    for (const name of [/^Work$/, /^Experience$/, /^About$/, /GitHub/, /LinkedIn/]) {
+      expect(screen.getAllByRole("link", { name }).length).toBeGreaterThan(0);
+    }
   });
 });

@@ -83,16 +83,16 @@ const linkClass =
 
 function ColumnTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h4 className="uppercase font-semibold text-[15px] md:text-[clamp(15px,1.2vw,19px)] leading-none tracking-tight text-[color:var(--text-primary)] mb-8 md:mb-12">
+    <h3 className="uppercase font-semibold text-[15px] md:text-[clamp(15px,1.2vw,19px)] leading-none tracking-tight text-[color:var(--text-primary)] mb-8 md:mb-12">
       {children}
-    </h4>
+    </h3>
   );
 }
 
 function FooterContent() {
   const footerRef = useRef<HTMLElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const wordRef = useRef<HTMLHeadingElement>(null);
+  const wordRef = useRef<HTMLDivElement>(null);
 
   /* background parallax tied to scroll */
   const { scrollYProgress } = useScroll({
@@ -287,9 +287,8 @@ function FooterContent() {
 
         {/* ===== Giant word ===== */}
         <div ref={wrapRef} className="w-full overflow-hidden">
-          <m.h1
+          <m.div
             ref={wordRef}
-            aria-label="Hrithik"
             variants={wordStagger}
             initial="hidden"
             whileInView="visible"
@@ -297,6 +296,7 @@ function FooterContent() {
             style={{ fontWeight: 800 }}
             className="inline-flex flex-nowrap whitespace-nowrap leading-[0.8] tracking-[-0.02em] uppercase select-none pointer-events-none text-[color:var(--text-primary)]"
           >
+            <span className="sr-only">Hrithik</span>
             {BRAND.split("").map((char, i) => (
               <span
                 key={i}
@@ -308,7 +308,7 @@ function FooterContent() {
                 </m.span>
               </span>
             ))}
-          </m.h1>
+          </m.div>
         </div>
 
         {/* ===== Bottom bar ===== */}

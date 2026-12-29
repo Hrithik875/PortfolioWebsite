@@ -12,7 +12,10 @@ async function hit(key: string, seconds: number): Promise<number> {
     cache: "no-store",
   });
   if (!res.ok) throw new Error("rate limit store unavailable");
-  return (await res.json())[1].result;
+  const count = (await res.json())?.[1]?.result;
+  // Fail closed: a Redis error must not silently switch the rate limit off.
+  if (typeof count !== "number") throw new Error("rate limit store unavailable");
+  return count;
 }
 
 export async function POST(req: Request) {
@@ -28,7 +31,7 @@ export async function POST(req: Request) {
     const name = String(b.name ?? "").trim();
     const email = String(b.email ?? "").trim();
     const message = String(b.message ?? "").trim();
-    const topic = TOPICS[b.topic];
+    const topic = Number.isInteger(b.topic) ? TOPICS[b.topic] : undefined;
     if (!name || name.length > 80 || email.length > 120 || !/^\S+@\S+\.\S+$/.test(email) || !message || message.length > 1000 || !topic)
       return reply(400, "Please check the fields and try again.");
 

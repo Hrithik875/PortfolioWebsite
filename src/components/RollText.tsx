@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   type ComponentProps,
-  type CSSProperties,
 } from "react";
 import Link from "next/link";
 import { gsap } from "gsap";

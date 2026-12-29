@@ -6,6 +6,7 @@ import RollText from "@/components/RollText";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
+  alternates: { canonical: "/terms-of-service" },
   description: "Terms of Service for Hrithik's Portfolio.",
 };
 

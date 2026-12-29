@@ -6,6 +6,7 @@ import RollText from "@/components/RollText";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
+  alternates: { canonical: "/privacy-policy" },
   description: "Privacy Policy for Hrithik's Portfolio.",
 };
 
@@ -16,6 +17,11 @@ const sections = [
       "This website is an engineering portfolio. It does not sell user information, use third-party ad tracking, or store unnecessary personally identifiable information. Standard web traffic and performance telemetry may be logged to maintain edge caching and availability.",
   },
   {
+    title: "The Note Form",
+    body:
+      "If you send a note from the contact page, your name, email address, topic and message are forwarded to Hrithik through Telegram. To limit spam, a shortened hash of your IP address is kept in Upstash Redis as a counter that expires after one hour. The site also uses Vercel Web Analytics to count page visits.",
+  },
+  {
     title: "How We Use Information",
     body:
       "Information provided via direct contact or email inquiries is used solely to respond to recruitment, collaboration, or technical evaluation inquiries.",
@@ -23,7 +29,7 @@ const sections = [
   {
     title: "Data Sharing",
     body:
-      "We do not sell, rent, or trade your personal information. Minimal server infrastructure data may be processed by hosting and edge caching providers (such as Cloudflare/Vercel) to serve static assets securely.",
+      "We do not sell, rent, or trade your personal information. Minimal server infrastructure data may be processed by hosting and edge caching providers (such as Vercel) to serve static assets securely.",
   },
   {
     title: "Contact",
@@ -46,7 +52,7 @@ export default function PrivacyPolicyPage() {
         </p>
         <h1 className="mb-6 text-5xl font-bold tracking-tight md:text-7xl">Privacy Policy</h1>
         <p className="mb-16 max-w-2xl text-base leading-7 text-[color:var(--text-secondary)] md:text-lg">
-          Last updated: October 2026. This policy explains how visitor privacy is respected on this portfolio.
+          Last updated: December 2026. This policy explains how visitor privacy is respected on this portfolio.
         </p>
 
         <div className="space-y-10">

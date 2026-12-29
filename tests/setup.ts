@@ -19,16 +19,14 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/',
 }))
 
-// ─── Mock Firebase ─────────────────────────────────────────────────────────
-vi.mock('@/lib/firebase', () => ({
-  auth: {
-    currentUser: null,
-    onAuthStateChanged: vi.fn((cb) => { cb(null); return vi.fn() }),
-    signInWithPopup: vi.fn(),
-    signOut: vi.fn(),
-  },
-  googleProvider: {},
-}))
+// ─── Browser APIs jsdom does not ship ──────────────────────────────────────
+window.matchMedia ??= ((query: string) => ({
+  matches: false, media: query, onchange: null,
+  addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+})) as typeof window.matchMedia
+class NoopObserver { observe() {} unobserve() {} disconnect() {} takeRecords() { return [] } }
+window.ResizeObserver ??= NoopObserver as unknown as typeof ResizeObserver
+window.IntersectionObserver ??= NoopObserver as unknown as typeof IntersectionObserver
 
 // ─── Mock localStorage ─────────────────────────────────────────────────────
 const localStorageMock = (() => {

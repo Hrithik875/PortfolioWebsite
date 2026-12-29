@@ -1035,7 +1035,7 @@ export default function ExperiencePage() {
                           src={media.src}
                           alt={media.alt}
                           fill
-                          sizes="(min-width: 1024px) 288px, 240px"
+                          sizes={media.fit === "contain" ? "192px" : "(min-width: 1024px) 288px, 240px"}
                           priority={idx === 0}
                           draggable={false}
                           className="select-none"

@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "lenis/dist/lenis.css";
 import { nohemi } from "@/lib/fonts";
+import { SITE_URL } from "@/lib/site";
+import { PROFILE } from "@/data/portfolio-data";
 import { FontGate } from "@/components/FontGate";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { IntroProvider } from "@/context/IntroContext";
@@ -19,6 +21,10 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  alternates: { canonical: "/" },
+  openGraph: { type: "website", siteName: "Hrithik", locale: "en_IN" },
+  twitter: { card: "summary_large_image" },
   title: {
     default: "Hrithik | AI/ML engineer",
     template: "%s | Hrithik",
@@ -32,6 +38,22 @@ export const metadata: Metadata = {
     ],
     apple: "/icon.png",
   },
+};
+
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": `${SITE_URL}/#person`,
+      name: PROFILE.fullName,
+      url: SITE_URL,
+      email: `mailto:${PROFILE.email}`,
+      affiliation: { "@type": "CollegeOrUniversity", name: "B. M. S. College of Engineering" },
+      sameAs: [PROFILE.github, PROFILE.linkedin],
+    },
+    { "@type": "WebSite", url: SITE_URL, name: PROFILE.name, author: { "@id": `${SITE_URL}/#person` } },
+  ],
 };
 
 export default function RootLayout({
@@ -53,19 +75,6 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html: `
-              // Suppress known Next.js 16.2.0 internal OuterLayoutRouter unkeyed array warning in dev
-              try {
-                var _origErr = console.error;
-                console.error = function() {
-                  var args = Array.prototype.slice.call(arguments);
-                  var full = args.map(function(a) { return typeof a === 'string' ? a : ''; }).join(' ');
-                  if (full.indexOf('unique') !== -1 && full.indexOf('key') !== -1 && (full.indexOf('OuterLayoutRouter') !== -1 || full.indexOf('SegmentStateProvider') !== -1)) {
-                    return;
-                  }
-                  return _origErr.apply(console, args);
-                };
-              } catch(e) {}
-
               // Disable automatic scroll restoration so refreshed pages boot at the top without snapping
               try {
                 if ('scrollRestoration' in history) {
@@ -110,6 +119,7 @@ export default function RootLayout({
         />
       </head>
       <body suppressHydrationWarning className="relative antialiased min-h-screen flex flex-col bg-transparent text-[color:var(--text-primary)] overflow-x-clip">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c") }} />
         <FontGate />
         <PreventZoom />
         <ThemeProvider>

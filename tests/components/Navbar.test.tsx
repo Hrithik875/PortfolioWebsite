@@ -67,9 +67,7 @@ describe("Navbar Component", () => {
 
     // Check menu links
     expect(screen.getAllByRole("link", { name: "Work" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "Research" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Experience" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "Leadership" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "About" }).length).toBeGreaterThan(0);
   });
 

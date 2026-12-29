@@ -44,7 +44,7 @@ describe("Portfolio Data Integrity", () => {
   it("should have valid experience records with verified outcomes", () => {
     expect(EXPERIENCE_ITEMS.length).toBeGreaterThan(0);
     for (const exp of EXPERIENCE_ITEMS) {
-      expect(exp.role).toBeDefined();
+      expect(exp.subheading).toBeDefined();
       expect(exp.engagement).toBeDefined();
       expect(exp.timeframe).toBeDefined();
       expect(exp.highlights.length).toBeGreaterThan(0);
